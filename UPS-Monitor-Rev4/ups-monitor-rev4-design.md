@@ -1,16 +1,18 @@
 # UPS Monitor Rev 4: design document
 
-**Status (2026-11-12):** layout in progress, not fabricated. Rev 4 firmware V4.0 is written and
-compiles; it has never been flashed or bench-tested (section 8.1).
-**Document revision:** 9 (2026-11-12): brings the document into line with the board as saved
-2026-11-12 14:25. On that board U4 stands upright on the top side on a right-angle header, and
-F1's holder is on the bottom with no cover. The 2-pole PSU_SENSE block and the VIN test point
-are gone: PSU_SENSE is pole 4 of a 4-pole TB2. C8, 10 nF on Q1's base, is new. Revision 9 also
-reads Pololu's efficiency graph for U4's loss. See the revision history at the end.
+**Status (2026-11-28):** layout in progress on the Rev 4.1-MODEM board, not fabricated. Rev 4
+firmware V4.4 is written and compiles; no Rev 4 firmware has been flashed or bench-tested
+(sections 4.8 and 8.1).
+**Document revision:** 10 (2026-11-28): adds section 4.8 for the Rev 4.1-MODEM board saved
+2026-11-28 12:06. On that board DQ moves to GPIO2, TB2's pads 2 and 3 swap, and GPIO10 reads
+U4's output through a new divider, R9 and R10. Firmware V4.4 follows those pins. The rest of
+the document still describes the board saved 2026-11-12 14:25 (revision 9); open item 41 lists
+what has changed since. See the revision history at the end.
 **Dates and times:** dates from revision 2 on are UTC. Clock times (the board's saves, the
 BOM's 16:09) and revision 1's dates are local, EST (UTC−5). Revisions 2 and 3 were written on the
 evening of 2026-11-08, local time.
-**Master file:** `UPS-Monitor-Rev 4.kicad_pcb` (not yet in this repository). The board is the
+**Master file:** `UPS-Monitor-Rev 4.1-MODEM.kicad_pcb` from revision 10 (section 4.8), and
+`UPS-Monitor-Rev 4.kicad_pcb` before it; neither is yet in this repository. The board is the
 master; the schematic was
 synced from it on 2026-11-08 and has trailed it since: KiCad's schematic-parity DRC lists 56
 differences (section 7). Where the two disagree, this document follows the board.
@@ -329,6 +331,7 @@ GPIO5 MODEM_OFF ── R2/R3 ── Q1 ──────────┘  (Q1 pu
 PSU_SENSE ─┬─ R4/R5 ── Q2 ───┘  (Q2 clamps Q1's base while mains is present)
            └─ R7/R6, C7 ── GPIO4 (ADC)
 INA260 (U2) ── I2C GPIO6/7, Alert GPIO3 (R1 pull-up)      DS18B20 (TB2) ── GPIO10 (R8 pull-up, DNP)
+Rev 4.1-MODEM (section 4.8): DS18B20 (TB2) ── GPIO2;  +12V_MODEM ── R9/R10 ── GPIO10 (MODEM_12V_SENSE)
 ```
 
 ## 3. Interfaces
@@ -343,6 +346,8 @@ INA260 (U2) ── I2C GPIO6/7, Alert GPIO3 (R1 pull-up)      DS18B20 (TB2) ─�
 - TB2's order is new again: pad 1 +3V3, pad 2 DQ, pad 3 GND, pad 4 PSU_SENSE.
 - Wire it by the table above and a meter, not by an earlier revision of this document and not by
   the silk alone: the GND pole has no label.
+- **Rev 4.1-MODEM swaps pads 2 and 3:** pad 1 +3V3, pad 2 GND, pad 3 DQ (GPIO2), pad 4
+  PSU_SENSE (section 4.8).
 
 **One 3-pole block replaces revision 4's separate BUS and MODEM blocks** [M]. Its only GND pole
 is the board's return; the modem's return goes to the GND bus (section 1.3).
@@ -434,6 +439,8 @@ test measured 0.10 V there [M: commissioning test, as recorded 2026-11-08].
   from pad 3, and pad 3 (GND) has no label (open item 1).
 - PSU_SENSE now sits beside GND. A sense lead landed one pole over, on pad 3, shorts the PSU's
   output through the sense lead, which is unfused today (below; section 5) [D].
+- On Rev 4.1-MODEM pad 3 is DQ, so a sense lead landed one pole over puts the PSU's 13.6 V on
+  GPIO2 instead, with nothing in series (section 4.8; item 40) [D].
 - Still check the pins with a meter before the sensor goes on (see section 9).
 
 ## 4. Circuit blocks
@@ -649,6 +656,7 @@ U4 is a Pololu #4984 S13V25F12, a 12 V ±4 % step-up/step-down regulator [S: Pol
     Its back stands 0.5 mm inside the board's right edge (x 50.45 against 50.92).
   - Its lower edge sits 2.2 mm above the board in the model. That gap is set by the header's
     spacer [I: falsified by the header's own drawing, once its part number is known].
+    The owner gives the header as 2.5 mm (2026-11-28); section 4.8 uses it for R9 and R10.
   - Pololu supplies the module with a straight 1x5 header only [S: Pololu #4984 page, included
     hardware]. The right-angle header is the owner's own part, and its part number is not yet
     recorded (open item 31).
@@ -750,12 +758,12 @@ to GND. PSU_ADC goes to XIAO pad 3 (D2 = GPIO4, ADC1).
 - R1 10k pulls Alert up to +3V3. On the deployed board this resistor is called R2, and firmware
   V4.0's comments still use that name (section 8.1).
 
-**DS18B20** connects on TB2 to GPIO10.
+**DS18B20** connects on TB2 to GPIO10 (GPIO2 on Rev 4.1-MODEM, section 4.8).
 - **R8, 4.7 kΩ from DQ to +3V3, is now on the board** [M]. Revisions 1 to 4 said this board had
   no 1-Wire pull-up, which was true of the saves they described. The deployed board has none
   [M].
 - **The sensor in service carries its own pull-up, in its head** (owner, 2026-11-08 and
-  2026-11-10); its value is not recorded.
+  2026-11-10). It is 4.7 kΩ (owner, 2026-11-28).
 - **R8 is therefore not fitted (DNP)** (owner, 2026-11-10; open item 27, closed). The footprint
   stays on the board.
   - The 2026-11-12 board marks R8 DNP [M].
@@ -766,6 +774,7 @@ to GND. PSU_ADC goes to XIAO pad 3 (D2 = GPIO4, ADC1).
   breakout off its socket.
 
 ### 4.7 XIAO ESP32-C3 pin map
+Rev 4.1-MODEM changes D0 and D10; section 4.8 has its pin table.
 The XIAO sits on an 8.5 mm female header and a 2.5 mm male header, so its underside is 11 mm
 above the board (owner, 2026-11-11; revision 7 said about 10 mm).
 
@@ -781,7 +790,8 @@ above the board (owner, 2026-11-11; revision 7 said about 10 mm).
 | 1, 7-10, 14 | D0, D6-D9, 5V | | not connected |
 
 The strapping pins (GPIO2/8/9) and UART pins (GPIO20/21) are deliberately unused (schematic
-note). The underside pads 15 to 23 cannot be reached through the sockets.
+note). Rev 4.1-MODEM uses GPIO2 for DQ (section 4.8). The underside pads 15 to 23 cannot be
+reached through the sockets.
 
 The pad nets in this table were re-read from the 15:22 board [M]. Firmware V4.0 uses the same
 six GPIOs [S: `ups-monitor-rev4.yaml`; section 8.1].
@@ -793,6 +803,99 @@ ALERT reaches GPIO5 while the firmware reads GPIO3 [M: pad positions in
 pads 1 to 14 in Seeed's order. The two rows pair D0/5V, D1/GND, D2/3V3, D3/D10, D4/D9, D5/D8
 and D6/D7, and run counter-clockwise seen from the top, as on the module [M: pad positions,
 2026-11-08]. Rev 4 therefore puts Alert on GPIO3, where the firmware already reads it.
+
+### 4.8 Rev 4.1-MODEM: pin changes and the 12 V readback (revision 10)
+The board is `UPS-Monitor-Rev 4.1-MODEM.kicad_pcb`, saved 2026-11-28 12:06, 700,557 bytes,
+SHA-256 beginning 61e357b4ea31caa5 [M]. No schematic sits beside it. This section records its
+pin changes and the new readback only; the rest of the document describes the 2026-11-12 board,
+and item 41 lists what has changed since.
+
+**Pin changes** [M: pad nets]:
+
+| XIAO pad | GPIO | 2026-11-12 board | Rev 4.1-MODEM |
+|---|---|---|---|
+| D0 | GPIO2 | not connected | DQ (net `GPIO2`), to TB2 pad 3 |
+| 11 (D10) | GPIO10 | DQ (1-Wire) | MODEM_12V_SENSE, the R9/R10 tap |
+
+- Pads 2 to 6, 12 and 13 carry section 4.7's nets. D6 to D9 (pads 7 to 10) and 5V (pad 14)
+  are still not connected [M].
+- R8 (4.7 kΩ, DQ to +3V3) stays DNP [M]. The probe head's own pull-up is 4.7 kΩ (owner,
+  2026-11-28; section 4.6).
+
+**TB2** [M]: pad 1 +3V3, pad 2 GND, pad 3 DQ (GPIO2), pad 4 PSU_SENSE. Pads 2 and 3 have
+swapped against section 3.
+- The silk matched this copper on the 09:28 save of the same day [M]. It was not re-read on
+  the 12:06 save. Meter TB2 before the sensor goes on, as section 3 says.
+- PSU_SENSE now sits beside DQ, not GND. A sense lead landed one pole over no longer shorts the
+  PSU; it puts 13.6 V on GPIO2, with nothing in series [D] (item 40).
+
+**GPIO2 is a strapping pin.** It does not select the boot mode, but Espressif recommends
+pulling it up [S: ESP32-C3 datasheet v2.1, Table 3-3, note 2].
+- The probe head's pull-up does that while the probe is fitted. With no probe GPIO2 floats at
+  reset, because R8 is DNP.
+- Section 4.7's "strapping pins deliberately unused" no longer holds for GPIO2. Firmware V4.4
+  sets `ignore_strapping_warning` on the pin for this reason.
+
+**The 12 V readback (R9, R10).** R9 100 kΩ (RNMF14FTC100K) runs from +12V_MODEM to the tap,
+and R10 33 kΩ from the tap to GND [M: footprint fields]. R10 has no part number on the board
+(item 38). The tap, net MODEM_12V_SENSE, goes to D10 (GPIO10). Both lie flat on the DIN0204
+footprint, like R1 to R8 (section 6).
+- **What it adds.** Before it, nothing on the board read U4's output.
+  - The INA260 measures the battery branch (section 1.3).
+  - The firmware's "MODEM_OFF Readback Fault" reads only the GPIO5 pad, and "Modem Shed
+    Ineffective" infers the modem's load from the INA260's current. A bus load that is not the
+    modem fools the second; the bench procedure's 0.53 A blocker is there to do that (T4).
+  - The readback reads U4's output itself, so the blocker cannot fool it.
+- **Levels** [D unless tagged]:
+  - The ratio is 33/133 = 0.248. At 12.00 V the pin sees 2.977 V, and the divider draws
+    90.2 µA, or 1.08 mW.
+  - Over U4's ±4 % (11.52 to 12.48 V) [S: Pololu #4984 page], R9's 1 % [S: Stackpole, p. 1]
+    and R10's 5 % (assumed: no part number), the pin sees 2.729 to 3.236 V.
+  - VIH is 0.75 x VDD at least, and the pin takes VDD + 0.3 V at most [S: ESP32-C3 datasheet
+    v2.1, Table 5-4]. With VDD 3.3 V ±4 % [I: U3's output tolerance was not read], those are
+    2.574 V and 3.468 V in the worst corners. The margins are 0.155 V and 0.232 V.
+  - With U4 disabled, its output should fall to 0 V, and the pin with it [I: falsified if
+    "Modem 12V Present" stays ON in bench test T4].
+  - The pin sees a 24.8 kΩ source [D: 100k ∥ 33k], so it needs no internal pull.
+- **Limits.**
+  - GPIO10 is read as a digital input. It shows that U4's output is up, not how close it is to
+    tolerance.
+  - The tap is on the board, upstream of the modem lead's 3 A fuse (section 3). A blown fuse or
+    an unplugged modem still reads ON.
+  - The modem carries this node's network. Home Assistant sees an OFF only after the network is
+    back; ON while "Modem Shed" is ON is the case it sees live.
+- **Placement** [M: fab outlines]. R9 lies along y 56.74, from x 38.03 to 41.63, and U4's fab
+  body spans x 39.91 to 43.68, so R9's +12V_MODEM end sits under U4's pin-1 end. R10 clips the
+  same end by about 0.3 mm.
+  - The owner gives U4's header as 2.5 mm and judges R9 and R10 clear of the module
+    (2026-11-28). If 2.5 mm is the height of the module's lower edge, the gap above an RNMF14
+    body, 1.78 mm across [S: Stackpole, p. 2], is 0.72 mm [D]. The 3D model's 2.2 mm (section
+    4.3) would leave 0.42 mm [D].
+  - Check it on the assembled board (item 29).
+
+**DRC, 12:06 save** [M: `kicad-cli` 10, `pcb drc` with zone refill, schematic parity requested,
+all severities]: "Found 111 violations", "Found 0 unconnected items", 20 errors and 91 warnings.
+Schematic parity was not checked: there is no schematic to check against.
+- 9 errors come from the REF\*\* screw placeholders over the holes (item 4).
+- 7 are courtyard overlaps that were there before R9 and R10 [M: 09:28 and 10:32 saves]: F1/C1,
+  C4/C6, C4/C1, C8/Q1, C8/Q2, U1/H3 and H3/+BUS.
+- 4 come from R9 and R10. Each one's courtyard overlaps U4's, and R9 pad 2 (+12V_MODEM) and R10
+  pad 1 (GND) sit inside U4's courtyard. The owner accepts them on the clearance above
+  (2026-11-28). Give them commented exclusions (item 24).
+- The 91 warnings were not reviewed one by one.
+- One teardrop zone still carries the tap's earlier net name, "12V_PSU" [M]. DRC does not flag
+  it. Regenerate the teardrops, or delete that zone, before the Gerbers (item 41).
+
+**Firmware V4.4** (2026-11-28) follows these pins [S: `ups-monitor-rev4.yaml`, V4.4]:
+- DQ on GPIO2, with `ignore_strapping_warning`.
+- A new binary sensor, "Modem 12V Present", on GPIO10: an input with no pull and a 2 s on/off
+  delay. It is information only; nothing drives GPIO5 from it.
+- No threshold, interval, filter or UPS logic changed. The 2026-11-12 board needs V4.3.
+- Its configuration is valid and it compiles on ESPHome 2026.11.1: a real compile, exit 0, no
+  warnings, a 989,008-byte OTA image, RAM 36.1 % and flash 53.9 % [M, 2026-11-28]. The bench
+  procedure's Build B compiles too.
+- It has not been flashed or bench-tested. The bench procedure checks the readback in T1, T4
+  and T8.
 
 ## 5. Failure modes
 
@@ -986,6 +1089,9 @@ header (owner, 2026-11-11). The figures below are pads inside each module's outl
 | U4 pin order on the actual module | EN is next to VIN on the module's 0.1 in row (owner, 2026-11-10). The footprint agrees: pad 1 MODEM_EN, pad 2 VIN, pads 3 and 4 GND, pad 5 +12V_MODEM [M] (open item 8, closed). **Upright on a right-angle header, which way the module faces now sets the order** (section 4.3; open item 32) |
 | Rev 4 firmware | V4.0 written. Its configuration is valid and it compiles on ESPHome 2026.10.2: real compile, exit 0, and `-Wall -Wextra` adds no warning to the deployed firmware's baseline [M, 2026-11-09]. **Never flashed or bench-tested** (section 8.1) |
 | System, section 1 (2026-11-09) | PSU set point 13.6 V and the new pack (owner). The installed PSU's OVP range, U4's output and the new pack's capacity are **not checked** (open items 11, 13 and 14) |
+| Rev 4.1-MODEM board, 2026-11-28 12:06 | DRC: 111 violations, 20 errors, 91 warnings, 0 unconnected; schematic parity not checked, no schematic [M]. Errors by cause in section 4.8. The other rows of this table describe the 2026-11-12 board (item 41) |
+| Firmware V4.4, 2026-11-28 | Configuration valid; real compile on ESPHome 2026.11.1, exit 0, no warnings, 989,008-byte OTA image [M]. The bench procedure's Build B compiles too. **Never flashed or bench-tested** (section 4.8) |
+| Owner's facts for revision 10 (2026-11-28) | The probe head's pull-up is 4.7 kΩ. U4's header is 2.5 mm, which clears R9 and R10. VIN is 1.5 mm on both layers. The tap's net is named MODEM_12V_SENSE |
 
 ## 8. Firmware requirements for Rev 4
 
@@ -1093,7 +1199,8 @@ and where it departs from this list.
     [S: firmware header].
   - Alert on GPIO3, now pulled up by R1. Do not carry over any GPIO5 Alert workaround for
     Rev 1's routing (section 4.7): GPIO5 is MODEM_OFF on this board.
-  - DS18B20 on GPIO10.
+  - DS18B20 on GPIO10, except on Rev 4.1-MODEM, where firmware V4.4 reads it on GPIO2
+    (section 4.8).
 - Run the ESP firmware validation gate (compile, not just config-valid) before flashing. V4.0
   passed it on 2026-11-09 (section 7). Run it again after any edit.
 
@@ -1366,6 +1473,8 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
       11.0 mm stack [M: 3D models; D] (no maker's drawing read, item 30);
     - F1's holder, with no cover, 3.5 mm above the enclosure floor [D: section 6];
     - U4's module over C6 and over F1's pad 2 tail: 8.9 mm and 2.42 mm in the 3D models [M].
+    - Rev 4.1-MODEM: R9 and R10 under U4's lower edge, 0.72 mm below it if the owner's 2.5 mm
+      header sets that edge [D] (section 4.8).
 30. **The PSU_SENSE terminal** (a 2-pole block until 2026-11-11, pole 4 of TB2 since
     2026-11-12): ~~Phoenix 5442756: its own sheet was not read. Sheet
     read 2026-11-10 (supplied by the owner): 3.81 mm pitch, 2 positions, 13.5 A and 200 V,
@@ -1385,7 +1494,8 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 31. **U4's module and header** (owner): the label read off the module in hand, to confirm it is
     the S13V25F12 that Pololu's sheets cover, and the right-angle header's part number. The
     header sets the module's height and spacing, which section 6 now takes from the 3D model
-    [I] (section 4.3).
+    [I] (section 4.3). The owner gives the header as 2.5 mm (2026-11-28); its part number is
+    still open.
 32. **U4's face:** add a silk mark on the board showing which way the module's component side
     faces, and before soldering check the module's EN pin against pad 1 with it fitted that
     way. Fitted the other way it shorts VIN to GND behind F1 (sections 4.3 and 5).
@@ -1399,6 +1509,55 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     input so the two "+" labels cannot be swapped.
 37. **Gerbers:** the archive in the board folder was written at 13:30, before the 14:25 save
     [M]. Regenerate it, and the BOM (item 5), after the last board save and before ordering.
+38. **The 12 V readback** (Rev 4.1-MODEM, section 4.8):
+    - On the bench: in T1, read XIAO pad 11 against GND (2.73 to 3.24 V, about 0.248 x U4's
+      output) and see "Modem 12V Present" ON. In T4, see it go OFF with EN low, which tests the
+      [I] that U4's output falls to 0 V when disabled.
+    - Name R10's part; the board gives none. A 1 % RNMF14, like R8 and R9, narrows the pin's
+      range to 2.82 to 3.14 V [D].
+    - Give the four R9/R10 DRC errors commented exclusions (item 24).
+39. **Reverse-polarity protection on VIN** (proposal, 2026-11-28; not adopted):
+    - U3 has no reverse-voltage protection (section 4.2), and C4 is a polarised aluminium
+      electrolytic (section 4.1). U4 is protected to 20 V reverse (section 4.3).
+    - A P-channel MOSFET between F1 pad 2 and every VIN load (U4, U3, C4 and C5) would protect
+      them all and keep C4 directly across U4.
+    - Targets: 30 V or more; a gate rated ±20 V, since VGS reaches −16.2 V at the PSU's OVP
+      maximum (section 1.5); 5 mΩ or less at −10 V. That dissipates about 5.5 mW at a 1.05 A
+      average bus current and 23 mW at the 2.15 A peak [D: I² x 5 mΩ; section 1.7].
+    - A reversed lead is a fault of an attended moment, installation, so this ranks below item
+      38. Placement was not checked.
+40. **A series resistor in DQ** (proposal, 2026-11-28; not adopted):
+    - On Rev 4.1-MODEM PSU_SENSE (TB2 pad 4) sits beside DQ (pad 3), the only TB2 pole with
+      nothing in series [M]. A sense lead landed one pole over puts 13.6 V on GPIO2.
+    - 470 Ω between TB2 pad 3 and GPIO2 limits that to 22 mA [D: (13.6 − 3.3) ÷ 470].
+      Espressif gives no injection-current limit; the chip's latch-up test is at 200 mA
+      [S: ESP32-C3 datasheet v2.1, Table 5-10].
+    - With the head's 4.7 kΩ pull-up, the bus's low level rises to 0.750 V, or 0.775 V with VDD
+      4 % high and the head 5 % low [D: VOL + (VDD − VOL) x Rs ÷ (Rs + Rhead), with VOL at most
+      0.495 V, D on S: v2.1, Table 5-4]. The DS18B20's VIL is 0.8 V at most [S: EVVO DS18B20Axx
+      datasheet, p. 20; not confirmed to cover the probe in service].
+    - 560 Ω gives 0.822 V in that corner and 1 kΩ 0.987 V nominal; both fail. So 470 Ω is the
+      largest E12 value that passes [D].
+41. **Sections still describing the 2026-11-12 board.** The 2026-11-28 evaluation of the Rev
+    4.1-MODEM board found these [M: its 09:28 and 10:32 saves, unless tagged]. Bring them into
+    line before ordering:
+    - **F1:** the board names Littelfuse 0251005.MXL, a 5 A very-fast link, on a vertical axial
+      footprint on the back [M]. Sections 1.7, 4.1, 6 and 7 and item 34 describe the 3.15 A
+      Schurter link in a Würth holder. The 251 sheet derates the 5 A link to 3.75 A continuous
+      [S: Littelfuse 251 datasheet, revised 2024-09-26].
+    - **The BUS terminal:** Phoenix PT 1,5/3-3,5-H, order number 1984620, at 3.5 mm pitch:
+      17.5 A IEC, 10 A and 300 V UL, 26 to 16 AWG [S: Phoenix COMBICON compact catalogue,
+      p. 2]. Section 3 describes 5442769 at 3.81 mm. The BOM still names YO0401500000G [M].
+    - **Track widths:** BUS 2.2 mm on both layers; VIN 1.5 mm on both layers, with two vias
+      (owner, 2026-11-28; [M] on the 10:32 save); +12V_MODEM 1.1 mm on both layers; the +3V3
+      trunk 1.0 mm. Sections 4.1, 4.2 and 7 give the 2026-11-12 widths, and their resistance
+      and temperature-rise figures follow from those.
+    - **DRC and the BOM:** section 7's DRC rows describe the 2026-11-12 board; section 4.8 has
+      the 12:06 save's. The BOM of 09:31 lists the REF\*\* placeholders at quantity 3 and R8 at
+      quantity 1 although R8 is DNP, and TB2's Value is still a footprint name (item 5).
+      Regenerate the BOM and the Gerbers after the last save (item 37).
+    - **The "12V_PSU" teardrop zone** (section 4.8).
+    - The saves between 2026-11-12 and 2026-11-28 are not described here.
 
 ## Sources
 
@@ -1423,7 +1582,7 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 - [Stackpole RNF/RNMF datasheet](https://www.seielect.com/catalog/SEI-RNF_RNMF.pdf), rev 3/30/2023: pp. 1, 2, 7.
 - [element14: K104K10X7RF53L2](https://nz.element14.com/vishay/k104k10x7rf53l2/cap-0-1-f-50v-10-x7r/dp/2860096): body height.
 - Schematic notes in `UPS-Monitor-Rev 4.kicad_sch` (not yet in this repository).
-- Rev 4 firmware: [`ups-monitor-rev4.yaml`](ups-monitor-rev4.yaml), V4.0 (section 8.1).
+- Rev 4 firmware: [`ups-monitor-rev4.yaml`](ups-monitor-rev4.yaml), V4.0 (section 8.1) and V4.4 (section 4.8). V4.1 to V4.3 are reviewed in [`ups-monitor-rev4-v4.1-review.md`](ups-monitor-rev4-v4.1-review.md), [`-v4.2-review.md`](ups-monitor-rev4-v4.2-review.md) and [`-v4.3-review.md`](ups-monitor-rev4-v4.3-review.md).
 - ESPHome 2026.10.2 source: `esphome/core/component.h` (setup priorities) and `esphome/components/globals/globals_component.h`.
 - Diotec 2N3904 datasheet, version 2026-03-10, p. 3: TO-92 outline. Held in the board folder, not in this repository.
 - Digi-Key listings, read 2026-11-10: [Phoenix Contact 5442769](https://www.digikey.at/en/products/detail/phoenix-contact/5442769/4390288) (3 positions, 3.81 mm) and [5442756](https://www.digikey.com.au/en/products/detail/phoenix-contact/5442756/4390287) (2 positions, 3.81 mm). The 3-pole part's Phoenix sheet is listed above and the 2-pole part's below. The 2-pole part is no longer on the board from 2026-11-11.
@@ -1432,6 +1591,10 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 - Deployed firmware header: [`ups-monitor.yaml`](../UPS-Monitor/ups-monitor.yaml).
 - Deployed board: [`UPS-Monitor-THT.kicad_pcb`](../UPS-Monitor/UPS-Monitor-THT.kicad_pcb).
 - Pending item on Rev 1's ALERT routing: [CHANGELOG.md](../CHANGELOG.md).
+- ESP32-C3 Series Datasheet v2.1 (Espressif), held locally, not in this repository: Table 3-3, note 2 (GPIO2 strapping); Table 5-4 (VIH, VOL, maximum input level); Table 5-10 (latch-up). Read 2026-11-28 for section 4.8 and items 39 and 40.
+- EVVO DS18B20Axx datasheet, p. 20 (VIL). Held by the owner, not in this repository; not confirmed to cover the probe in service (item 40).
+- Littelfuse 251 series datasheet, revised 2024-09-26: the 0251005.MXL link's continuous derating (item 41).
+- Phoenix Contact COMBICON compact catalogue, p. 2: PT 1,5/3-3,5-H, order number 1984620, ratings and wire range. Supplied by the owner 2026-11-28, not in this repository (item 41).
 
 ## Revision history
 
@@ -1446,3 +1609,4 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 | 7 | 2026-11-10 | The owner's answer on U4 and three datasheets the owner supplied. EN is next to VIN on U4's row, as on the footprint (sections 4.3 and 7; item 8 closed). The 2-pole terminal's catalogue print confirms its pitch and ratings but has no dimensioned drawing (section 3; item 30 narrowed). The BUS lead is UL 1569 hook-up wire, 105 °C and 300 V (section 4.1). The enclosure fuses are Littelfuse MINI 32 V: F1 melts first in a hard short on typical I²t, the two fuses' gates overlap around 13 A, and the 3 A modem link's figures are added (section 4.1). New finding: the PSU's 7.20 A overload ceiling is over the 6.4 A that sheet allows a 7.5 A link at 20 °C (section 1.5; item 21) |
 | 8 | 2026-11-11 | Brought into line with the board saved 2026-11-11 16:18, a re-layout, and the owner's facts of that day. Board: outline 37.78 x 51.46 mm (section 6); PSU_SENSE is a TE 282834-2 with the signal on pad 1, and its copper is 0.50 mm (section 3); TB2 is reversed, pad 1 DQ to pad 3 +3V3, with each label at its own pad (section 3; item 1); only the VIN test point remains, and U4's output is measured at its VOUT header joint (sections 1 and 3; item 13); R8 is marked DNP (section 4.6). Sections 4.1 and 4.2 re-measured: track widths, lengths, resistance and the rise behind F1. Owner's facts: U4's header gap is 2.5 mm, its M2 holes are unplated, every tail is trimmed, the bottom standoffs are 15 mm, and the top modules sit 11 mm up on 8.5 mm female and 2.5 mm male headers. From those: U4 clears the floor by 2.8 mm (section 4.3; item 23's clearance closed). The hazard at U4's hole row is now C6 and F1, not Q2 (sections 5 and 6). C6 needs no move (section 4.1). Section 6 rewritten for the new holes, the parts under each module, and an assembly order. Section 7 re-run: 91 violations, 39 errors, 0 unconnected, 51 parity; thermal reliefs and GND islands not re-measured (item 24). Items 1, 3, 4, 5, 13, 24, 25 and 29 updated; item 30's part replaced, with TE's sheet not read. Revision 7's "about 10 mm" for the XIAO's height is replaced by the owner's 11 mm (section 4.7) |
 | 9 | 2026-11-12 | Brought into line with the board saved 2026-11-12 14:25 and with Pololu's efficiency graph. Board: U4 stands upright on the top side on a right-angle 1x5 header, with its joints on the back, and F1's holder is on the bottom side with no cover (sections 4.3 and 6); outline 36.88 x 51.46 mm and holes H1 to H3 (section 6); PSU_SENSE is pole 4 of a 4-pole TB2, beside GND, and the 2-pole block is gone (section 3; item 25); C8, 10 nF, is new under the XIAO (section 4.4); the VIN test point is gone, so U4's output is measured at its pad 5 joint (item 13). Sections 4.1 and 4.2 re-measured. Section 4.3: the graph gives about 96 % [S] at the modem's 1.0 to 1.5 A with 12 V in, so 0.51 to 0.60 W [D], but it has no curve between 5 and 12 V in, so the budget keeps its 85 % floor below 12 V until a bench test (item 33). The upright mount ends the floor clearance and the hazards at U4's hole row; fitted facing the wrong way, U4 shorts VIN to GND (section 5; item 32). Section 7 re-run: 54 violations, 13 errors, 0 unconnected, 56 parity. An interim review of this board quoted 56 violations from a run without the project's library tables; that figure was the run's, not the board's (section 7). Items 1, 3, 4, 5, 13, 23, 24, 25, 29 and 30 updated; items 31 to 37 opened |
+| 10 | 2026-11-28 | The Rev 4.1-MODEM board, saved 2026-11-28 12:06, in a new section 4.8, and firmware V4.4. DQ moves from GPIO10 to GPIO2, and TB2's pads 2 and 3 swap (pad 2 GND, pad 3 DQ). GPIO2 is a strapping pin; the probe head's 4.7 kΩ pull-up (owner) holds it, and R8 stays DNP. GPIO10 now reads U4's output through R9 100 kΩ and R10 33 kΩ, net MODEM_12V_SENSE: 2.73 to 3.24 V at the pin [D], digital only. R9 and R10 sit under U4's lower edge; the owner's 2.5 mm header clears them, and their 4 DRC errors are accepted. DRC on the 12:06 save: 111 violations, 20 errors, 0 unconnected; parity not checked. Pointers in sections 2, 3, 4.3, 4.6, 4.7, 7 and 8. Items 29 and 31 updated; 38 to 41 opened, with two proposals not adopted (a reverse-polarity P-FET on VIN, 470 Ω in DQ) and the sections that still describe the 2026-11-12 board |
