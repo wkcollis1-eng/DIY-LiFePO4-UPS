@@ -3,11 +3,12 @@
 **Status (2026-11-28):** layout in progress on the Rev 4.1-MODEM board, not fabricated. Rev 4
 firmware V4.4 is written and compiles; no Rev 4 firmware has been flashed or bench-tested
 (sections 4.8 and 8.1).
-**Document revision:** 10 (2026-11-28): adds section 4.8 for the Rev 4.1-MODEM board saved
-2026-11-28 12:06. On that board DQ moves to GPIO2, TB2's pads 2 and 3 swap, and GPIO10 reads
-U4's output through a new divider, R9 and R10. Firmware V4.4 follows those pins. The rest of
-the document still describes the board saved 2026-11-12 14:25 (revision 9); open item 41 lists
-what has changed since. See the revision history at the end.
+**Document revision:** 11 (2026-11-28): brings F1, the BUS terminal, the track widths and the
+BOM into line with the Rev 4.1-MODEM board saved 2026-11-28 12:06. Revision 10 added section
+4.8 for that board's pin changes and 12 V readback, and firmware V4.4 follows them. The DRC
+rows of section 7, and the parts of sections 3 to 6 that revision 11's history entry does not
+name, still describe the board saved 2026-11-12 14:25 (revision 9); open item 41 lists what
+remains. See the revision history at the end.
 **Dates and times:** dates from revision 2 on are UTC. Clock times (the board's saves, the
 BOM's 16:09) and revision 1's dates are local, EST (UTC−5). Revisions 2 and 3 were written on the
 evening of 2026-11-08, local time.
@@ -74,7 +75,7 @@ the firmware and its commissioning test close those cases (section 8, open items
                               └─► PSU_SENSE (board)            ├─► INA260 VIN+ ─ shunt ─ VIN− ─► Cyclenbatt 10 Ah
                                                                │
                                                                └─► BUS (board) ─► F1 ─┬─► U3 3.3 V ─► monitor
-                                                                                      └─► U4 12 V ─► terminal pin 1 (MODEM +) ─► XB7
+                                                                                      └─► U4 12 V ─► terminal pin 3 (MODEM +) ─► XB7
 ```
 
 - **Mains present:** the PSU holds the bus at its set point less the #5382's drop
@@ -274,17 +275,18 @@ adapter's efficiency at about 13 W out of its 55 W. So the DC figures above may 
 | 10.0 V, the BMS cutoff, if the shed fails | 1.33 to 1.74 A | 2.15 A |
 
 **What the figures bound:**
-- **F1** (section 4.1):
-  - The highest continuous current is 1.74 A, with a failed shed at the BMS cutoff: 87 % of a
-    2 A link, 70 % of a 2.5 A link, 55 % of the 3.15 A link now chosen [D: 1.74 ÷ 3.15;
-    section 4.1].
-  - Down to the shed threshold it is 1.47 A: 74 % of 2 A, 59 % of 2.5 A, 47 % of 3.15 A
-    [D: 1.47 ÷ 3.15].
-  - The 2.15 A peak is a transient that a time-lag link is meant to ride [I].
-  - Uncertainty: the rule of thumb of at most about 75 % of rating at 25 °C is general
-    fuse-maker guidance, not taken from the chosen link's datasheet. That sheet's own gate is
-    1.5 x rated held for at least 60 min [S: Schurter SPT 5x20, p. 3]. Its derating with
-    ambient temperature was not read; check it at the enclosure's temperature.
+- **F1** (section 4.1), a 5 A Littelfuse 0251005.MXL very-fast-acting link. Its sheet allows
+  3.75 A for continuous operation [S: Littelfuse 251 datasheet, p. 2, note 1, "standard
+  derating of 25%"; D: 5 x 0.75].
+  - The highest continuous current is 1.74 A, with a failed shed at the BMS cutoff: 35 % of the
+    5 A rating and 46 % of the 3.75 A allowance [D: 1.74 ÷ 5; 1.74 ÷ 3.75].
+  - Down to the shed threshold it is 1.47 A: 29 % and 39 % [D: 1.47 ÷ 5; 1.47 ÷ 3.75].
+  - The 2.15 A peak is 43 % and 57 % [D: 2.15 ÷ 5; 2.15 ÷ 3.75], so even the peak sits inside
+    the continuous allowance.
+  - Uncertainty: the sheet's temperature re-rating applies on top of the 25 %. Read off its
+    plot, it is about 100 % at 25 °C and about 92 % at 125 °C [S: same, p. 2]. The enclosure's
+    temperature is not measured.
+  - Revision 9 described the 3.15 A Schurter time-lag link the 2026-11-12 board named.
 - **U4:**
   - Peak output 1.49 A [D: 17.9 W ÷ 12 V], against the 2.5 A Pololu lists [S].
   - Typical loss 0.64 to 2.54 W [D: 12.2 x (1/0.95 − 1); 14.4 x (1/0.85 − 1)]. Pololu warns
@@ -294,11 +296,13 @@ adapter's efficiency at about 13 W out of its 55 W. So the DC figures above may 
     float and at mid-discharge (table above). The 2.54 W end, and 3.16 W at peak [D: 17.9 x
     (1/0.85 − 1)], apply only if efficiency below 12 V in falls toward the graph's 5 V curve
     [I: falsified by the bench test in section 4.3].
-- **Board copper:** about 3.95 A at a 10 °C rise for 2.0 mm, the narrowest track on the modem's
-  path (section 4.1), against the 2.15 A peak. (Revision 7 gave 3.7 A for the 16:06 board's
-  1.85 mm.)
-  - [D: IPC-2221 external layers, 0.048 x 10^0.44 x 108.5^0.725, with 108.5 mil² = 78.7 mil x
-    1.378 mil.]
+- **Board copper:** the narrowest tracks on the modem's path are VIN at 1.5 mm and
+  +12V_MODEM at 1.1 mm, each run on both layers (section 4.1) [M]. One 1.5 mm track carries
+  about 3.21 A at a 10 °C rise and one 1.1 mm track about 2.56 A, against peaks of 2.15 A and
+  1.49 A that two tracks share. (Revision 9 gave 3.95 A for the 2026-11-12 board's single
+  2.0 mm track, and revision 7 3.7 A for the 16:06 board's 1.85 mm.)
+  - [D: IPC-2221 external layers, 0.048 x 10^0.44 x A^0.725, with A = 81.4 mil² (59.1 mil x
+    1.378 mil) and 59.7 mil² (43.3 mil x 1.378 mil).]
   - The board's stackup records 35 µm (1 oz) copper on both layers [M]. Revisions 1 to 4 assumed
     it.
 - **BMS:** the 2.15 A peak against its 10 A rating [S].
@@ -324,7 +328,7 @@ coulomb-counted discharge of this pack to the shed (open item 14).
 
 ```
 BUS+ (Wago bus) ── F1 ── VIN ─┬─ U3 Pololu D24V7F3 ── +3V3 ── XIAO, INA260 logic, DS18B20, R1
-                              └─ U4 Pololu S13V25F12 (EN) ── +12V_MODEM ── terminal pin 1 ── XB7
+                              └─ U4 Pololu S13V25F12 (EN) ── +12V_MODEM ── terminal pin 3 ── XB7
                                          ▲
 GPIO5 MODEM_OFF ── R2/R3 ── Q1 ──────────┘  (Q1 pulls EN low = modem OFF)
                              ▲
@@ -338,7 +342,7 @@ Rev 4.1-MODEM (section 4.8): DS18B20 (TB2) ── GPIO2;  +12V_MODEM ── R9/R
 
 | Ref | Part | Pin 1 | Pin 2 | Pin 3 | Pin 4 |
 |---|---|---|---|---|---|
-| BUS | Phoenix 5442769 (BC-381X9-3 GN), 3.81 mm, 3-pole, on KiCad's MKDS 1/3-3.81 footprint | +12V_MODEM (U4 output), silk "MODEM" and "+": to the 3 A fuse and the XB7's 5.5 x 2.1 mm centre-positive barrel | GND, silk "GND": to the GND bus | BUS, silk "+", to F1. It lands on the bus side of the INA260 (section 1.3) | |
+| BUS | Phoenix 1984620 (PT 1,5/3-3,5-H), 3.5 mm, 3-pole, on KiCad's PT-1,5-3-3.5-H footprint | BUS, silk "+BUS", to F1. It lands on the bus side of the INA260 (section 1.3) | GND, silk "GND": to the GND bus | +12V_MODEM (U4 output), silk "+12V" and "MODEM": to the 3 A fuse and the XB7's 5.5 x 2.1 mm centre-positive barrel | |
 | TB2 | 4-pole, 2.54 mm, on KiCad's TE 282834-4 footprint; its Value names VN04A1500000G | +3V3, silk "+" | DQ (GPIO10), silk "DQ", placed between pads 2 and 3 | GND, no silk label | PSU_SENSE, silk "PSU_SENSE" |
 
 **Revision 9: the two small terminals are now one, TB2** (2026-11-12 board) [M].
@@ -352,26 +356,30 @@ Rev 4.1-MODEM (section 4.8): DS18B20 (TB2) ── GPIO2;  +12V_MODEM ── R9/R
 **One 3-pole block replaces revision 4's separate BUS and MODEM blocks** [M]. Its only GND pole
 is the board's return; the modem's return goes to the GND bus (section 1.3).
 
-**The terminal's footprint now matches the part** (open item 26, closed on the 16:06 board).
-- The 15:22 board had a 3.50 mm footprint under a 3.81 mm part. The owner replaced it.
-- The pads are now 3.81 mm apart with a 1.1 mm drill; pads 1 and 3 are 2.5 mm, pad 2 is 2.0 mm [M].
-- Phoenix's sheet for 5442769 gives [S: Phoenix Contact, BC-381X9-3 GN, item 5442769, catalogue
-  PDF of 2023-10-31, pp. 2, 4, 5]: a 3.81 mm pitch, pins 0.5 by 0.9 mm and 3.5 mm long, and a
-  1.1 mm hole.
-- The pin's diagonal is 1.03 mm [D: √(0.5² + 0.9²)], so it enters the 1.1 mm hole.
-- The body is 11.43 mm wide and 7.3 mm deep, with the pin row 3.6 mm from one face [S: same,
-  pp. 4, 5]. The footprint's courtyard is 12.51 x 8.40 mm [M], which fits that body.
-- The courtyard overhangs the board edge by 0.4 mm and four of the block's silk segments sit
-  at the edge [M]. Both are cosmetic: no copper or hole is involved.
+**The BUS terminal is a Phoenix PT 1,5/3-3,5-H, order number 1984620** [M: the board's Value
+field, 2026-11-28 12:06]. It replaced the 2026-11-12 board's 3.81 mm Phoenix 5442769 (revision
+9) and is first seen on a 2026-11-22 save [M] (open item 26).
+- **Pad order since 2026-11-20** (owner): pad 1 BUS, pad 2 GND, pad 3 +12V_MODEM [M]. The
+  2026-11-12 board had +12V_MODEM on pad 1 and BUS on pad 3. Wire by the table above and a
+  meter, not by an earlier revision of this document.
+- The silk names each pole: "+BUS" beside pad 1, "GND" beside pad 2, "+12V" and "MODEM" beside
+  pad 3 [M] (open item 36, closed).
+- The pads are 3.50 mm apart with a 1.2 mm drill; pad 1 is 2.2 mm, pads 2 and 3 are 2.0 mm [M].
+  The catalogue gives the 3.5 mm pitch [S: Phoenix Contact, COMBICON compact catalogue, p. 2].
+  The footprint is KiCad's generated one for this part [M: its name]; no Phoenix drawing of
+  1984620 has been read, so the pin against the 1.2 mm hole is not checked.
+- The footprint's courtyard is 8.69 x 11.59 mm and overhangs the board outline by 0.36 mm on
+  the left and 0.13 mm at the bottom [M]. No copper or hole is involved.
 
-**Ratings.** 5442769 is rated 13.5 A and 200 V, for 0.14 to 1.5 mm² or 26 to 16 AWG wire, with
-5 mm of strip and 0.22 to 0.25 Nm on the screws [S: same, p. 2]. Revision 5's "10 A, 16 to 30
-AWG" came from a distributor listing. The BUS lead pair is 16 AWG (owner, 2026-11-09), the
-largest wire the block takes.
-- **Hold the block while tightening.** On a 2- or 3-pole block one soldered pin per pole cannot
-  take the screw torque by itself [S: same, p. 3, application note].
+**Ratings.** 1984620 is rated 17.5 A by IEC and 10 A and 300 V by UL, for 26 to 16 AWG wire
+[S: same, p. 2]. Its strip length and screw torque were not read. The BUS lead pair is 16 AWG
+(owner, 2026-11-09), the largest wire the block takes.
+- Revision 9's figures for 5442769 (13.5 A, 200 V, 3.81 mm, a 1.1 mm hole) no longer apply.
+- **Hold the block while tightening.** Revision 9 took this from the 5442769 sheet's
+  application note; 1984620's own sheet was not read for it.
 - **TB2 carries PSU_SENSE as its fourth pole** (2026-11-12 board).
-  - Its footprint is KiCad's TE 282834-4: 2.54 mm pitch, 1.20 mm holes, 2.10 mm pads [M]. The
+  - Its footprint is KiCad's TE 282834-4: 2.54 mm pitch, 1.30 mm holes, 2.10 mm pads [M].
+    Revision 9 gave 1.20 mm in error; every save read since 2026-11-13 has 1.30 mm [M]. The
     16:18 board's 2-pole TE 282834-2 and revision 7's Phoenix 5442756 are no longer on the
     board.
   - Its Value field is a footprint-style name, "TerminalBlock_VN04A1500000G_1x04_P2.54mm_
@@ -446,27 +454,28 @@ test measured 0.10 V there [M: commissioning test, as recorded 2026-11-08].
 ## 4. Circuit blocks
 
 ### 4.1 Input and fuse
-BUS + reaches F1, a Würth 696108003002 holder for 5x20 mm fuse-links, and leaves as VIN.
-- Track widths along each load path [M]:
-  - These are re-read on the 2026-11-12 board. Revision 8's figures were for the 2026-11-11
-    layout and revision 7's for the 16:06 layout.
-  - BUS, terminal pad 3 to F1 pad 1: 2.5 mm, 26.3 mm long, front copper.
-  - VIN, F1 pad 2 to U4 pad 2: 2.0 mm, 14.5 mm long, front copper.
-  - VIN, F1 to U3 pad 3: 2.0 mm for 17.8 mm, then 1.5 mm for 8.3 mm past C4. This branch
-    carries only the board's ~35 mA.
-  - +12V_MODEM, U4 pad 5 to terminal pad 1: back copper, 2.0 mm for 2.0 mm, then 2.5 mm for
-    36.9 mm, 38.9 mm in all.
-  - VIN is 1.5 and 2.0 mm only. The 2026-11-11 board's 1.0 mm spur went with the VIN test point.
-  - No via sits on BUS, VIN, +12V_MODEM or PSU_SENSE. The only non-GND via is on SDA.
-  - A 2.0 mm track carries about 3.95 A at a 10 °C rise (section 1.7).
+BUS + reaches F1, a Littelfuse 0251005.MXL axial link standing on the back, and leaves as VIN.
+- Track widths along each load path, on the 2026-11-28 12:06 board [M]:
+  - BUS, terminal pad 1 to F1 pad 1: 2.2 mm on both layers, 5.34 mm long.
+  - VIN, F1 pad 2 to U4 pad 2: 1.5 mm on both layers, about 24.7 mm, in one chain through C5,
+    U3's VIN pin, C4 and C6. Two vias, 0.6 mm with a 0.3 mm drill, tie the layers. The only
+    wider copper is two 2.2 mm stubs under 0.15 mm long, at U4 pad 2 and C4 pad 1.
+  - +12V_MODEM, U4 pad 5 to terminal pad 3: 1.1 mm on both layers, 22.4 mm on the back and
+    24.4 mm on the front. A 0.25 mm stub on the back, 16.6 mm long, feeds R9 (section 4.8).
+  - No via sits on BUS, +12V_MODEM or PSU_SENSE. The non-GND vias are VIN's two and one each
+    on Q1's and Q2's base nets.
+  - Revision 9 gave the 2026-11-12 board's single-layer widths: BUS 2.5 mm, VIN 2.0 and
+    1.5 mm, +12V_MODEM 2.0 and 2.5 mm.
   - Section 7 checks every net's width against its load and against the fuse behind it.
-- Track resistance [D: track length ÷ width x 0.49 mΩ per square, for 35 µm copper at 20 °C;
-  pads, vias, the fuse and its holder are not included]:
-  - Terminal to U4's input: 8.71 mΩ [D: 5.16 + 3.55], which drops 19 mV at the 2.15 A peak.
-  - U4's output to the terminal: 7.73 mΩ [D: 0.49 + 7.24], which drops 12 mV at the 1.49 A
-    peak.
-  - Revision 8 had 9.16 and 8.00 mΩ on the 2026-11-11 layout, and revision 7 10.3 and 7.25 mΩ
-    on the 16:06 layout.
+- Track resistance, both layers together [D: pcb-eval netdrop, a 2-D solve of the copper with
+  its pads, 35 µm, on the 09:28 and 10:32 saves; these nets' tracks are unchanged at 12:06]:
+  - BUS 0.377 mΩ, VIN 2.048 mΩ, +12V_MODEM 4.525 mΩ.
+  - Terminal to U4's input, copper only: 2.43 mΩ, which drops 5.2 mV at the 2.15 A peak. F1's
+    cold resistance, 15.8 mΩ, adds 34 mV [S: Littelfuse 251, p. 2; D: 2.15 x 0.0158].
+  - U4's output to the terminal: 6.7 mV at the 1.49 A peak [D: 1.49 x 4.525 mΩ].
+  - Length ÷ width x 0.49 mΩ per square, the method of earlier revisions, gives 0.59, 4.05 and
+    4.99 mΩ [D]. It counts the track under each pad, so it overstates the VIN chain most.
+  - Revision 9 had 8.71 and 7.73 mΩ on the 2026-11-12 layout.
 - F1 now carries U4 (the modem) as well as U3, which is the whole system's load.
   - The schematic note puts that at about 1.1 to 1.2 A at 12 to 11.8 V [S: schematic note, D:
     13.4 W bus load / V].
@@ -477,50 +486,40 @@ BUS + reaches F1, a Würth 696108003002 holder for 5x20 mm fuse-links, and leave
   cutoff runs a 2 A link at 87 % and a 2.5 A link at 70 % [D: 1.74 ÷ 2.0, 1.74 ÷ 2.5]. Down
   to the shed threshold the figures are 74 % and 59 % [D: 1.47 ÷ 2.0, 1.47 ÷ 2.5]. Only
   2.5 A stays under the 75 % guidance in both cases [D: 70 % and 59 %].
-- **The board now names a 3.15 A link.** F1's Description field reads "Use Fuse - 3.15 A 250 V
-  300 V Fuse Cartridge, Ceramic 5mm x 20mm, 0001.2509" [M].
-  - At 3.15 A the failed-shed case is 55 %, the shed-threshold case 47 % and the 2.15 A peak
-    68 % [D: 1.74 ÷ 3.15, 1.47 ÷ 3.15, 2.15 ÷ 3.15]. All three sit under the 75 % guidance.
-  - The narrowest load-carrying track behind F1, 1.5 mm, carries about 3.2 A at a 10 °C rise
-    [D: 0.048 x 10^0.44 x 81.4^0.725, with 81.4 mil² = 59.1 mil x 1.378 mil]. So a 3.15 A
-    link still sits under the copper, with less margin than on the 16:06 board's 1.6 mm.
-    - That 1.5 mm section is on the branch to U3 only, about 35 mA in service [M: path trace on
-      the 2026-11-12 board].
-- **F1 is 3.15 A** (owner, 2026-11-10: "unless it causes a safety issue"). **The datasheets
-  show none.** This supersedes the 2.5 A advice above (open item 21, closed).
-  - **The link.** 0001.2509 is a Schurter SPT 5x20: time-lag T, ceramic, to IEC 60127-2 sheet 5,
-    rated 250 VAC and 300 VDC. It breaks 1500 A at 250 VAC (IEC) and 1500 A at 300 VDC (UL)
-    [S: Schurter SPT 5x20 datasheet, dated 2026-07-21, pp. 1 to 4, row 0001.2509]. The bus is
+- **The board now names a 5 A very-fast-acting link** [M: F1's fields on the 2026-11-28 12:06
+  board, "FUSE BRD MNT 5A 125VAC/VDC AXIAL, 0251005.MXL"; owner, 2026-11-25]. It supersedes
+  the 3.15 A time-lag link chosen on 2026-11-10 (open item 21).
+  - **The link.** 0251005 is a Littelfuse PICO II 251, 5 A, rated 125 V, interrupting 300 A at
+    125 VDC [S: Littelfuse 251 datasheet, revised 2024-09-26, p. 2, row 0251005]. The bus is
     13.6 V DC, far inside that. What the pack can deliver into a short is not recorded here.
-  - **Its gates** [S: same, p. 3, 1 to 3.15 A row]: it holds 1.5 x rated for at least 60 min,
-    and opens within 30 min at 2.1 x, in 0.75 to 80 s at 2.75 x, in 0.095 to 5 s at 4 x and in
-    10 to 150 ms at 10 x. Here those are 4.73, 6.62, 8.66, 12.6 and 31.5 A [D: multiples of 3.15].
-  - **The copper behind it survives the worst the link allows.**
-    - The 2.0 mm path to U4 rises 15 °C at 4.73 A held indefinitely and 32 °C at 6.62 A for up
-      to 30 min.
-    - The 1.5 mm section of the branch to U3 rises 24 °C and 52 °C [D: IPC-2221, external,
-      35 µm; section 7].
-    - Revision 7 gave 17/37 °C and 22/47 °C for the 16:06 board's 1.85 and 1.6 mm.
-  - **The holder.** 696108003002 is rated 6.3 A at 250 VAC by VDE and 20 A by UL, −30 to
-    +120 °C [S: Würth drawing 696 108 003 002, rev D, sheet 1]. Its 22.6 mm pin pitch and 1.5 mm
-    hole match the board [M].
-  - **On the 2026-11-12 board the holder is on the bottom side, with no cover** (owner,
-    2026-11-12) [M: F1 on B.Cu]. Its clearance to the enclosure floor is in section 6.
-  - **One formal mismatch, not new with 3.15 A.** The holder's rated power acceptance is 1.6 W
-    (VDE) [S: same]. The link's power at 1.5 x rated is 0.8 W typical and 4.0 W maximum; the
-    2.5 A link's is 0.6 W and 2.5 W [S: Schurter, p. 3]. So on the maximum column every SPT link
-    of 1 A and above exceeds that holder figure.
-    - In service the link dissipates 0.21 W at most at the 2.15 A peak
-      [D: 2.15² x 0.140 V ÷ 3.15 A, the maximum voltage drop at rated current].
-    - The 4 W case needs 4.73 A or more held for minutes. Nothing downstream is known to draw
-      that without tripping U4's own limits (section 4.3) [I: falsified by a fault that holds
-      F1 between 4.7 and 6.6 A].
-  - **What 3.15 A gives up against 2.5 A:** a fault between 3.75 and 4.73 A, which a 2.5 A link
-    opens and a 3.15 A link may hold [D: 1.5 x 2.5; 1.5 x 3.15]. The copper carries it (above).
+  - The schematic note advised a time-lag link (above); this one is very-fast-acting
+    [S: same, p. 1].
+  - **Its gates** [S: same, p. 1]: it carries 100 % of rating for at least 4 h and opens
+    within 1 s at 200 %, which here are 5 A and 10 A [D]. The sheet gives no opening time
+    between those. Its average time-current curve is too coarse to read for the 5 A line, so
+    no time is quoted from it.
+  - **Its continuous allowance** is 3.75 A, after the sheet's standard 25 % derating [S: same,
+    p. 2, note 1; D: 5 x 0.75]. Section 1.7's currents sit inside it: 1.74 A failed-shed,
+    1.47 A to the shed threshold and 2.15 A peak are 46 %, 39 % and 57 % of it [D].
+  - **Its loss** is 73 mW at the 2.15 A peak, on its 15.8 mΩ cold resistance [S: same, p. 2;
+    D: 2.15² x 0.0158]. The sheet's nominal drop at rated current is 0.11 V.
+  - **The copper behind it survives the worst the link allows.** The VIN run, 1.5 mm on both
+    layers, rises 5.7 to 8.7 °C at 5 A, which the link may carry for 4 h or more, and 27 to
+    42 °C even if 10 A were held, which it opens within 1 s [D: IPC-2221, external, 35 µm;
+    section 7].
+  - **Inrush is not checked.** Its melting I²t is 4.14 A²s [S: same, p. 2], against 22 A²s
+    for the 3.15 A time-lag link revision 9 described [S: Schurter, p. 3]. Plugging the bus in
+    charges C4 and the modules' input capacitors through F1; that current was not measured.
+    Measure it, or watch for a link that opens on connection (open item 41).
+  - **No holder.** F1 stands on the back on a vertical axial footprint, soldered in (section
+    6). A blown link is replaced with an iron, not by hand.
+- Revision 9's figures for the 3.15 A Schurter 0001.2509 time-lag link and its Würth
+  696108003002 holder are in that revision (commit b1980f4); their datasheets stay under
+  Sources.
 - **The BUS lead's own fuse must be rated above F1,** so that a fault on the board opens F1 and
   not the lead.
   - The enclosure has three fuses (owner, 2026-11-09):
-    - 3 A on the modem lead, between terminal pin 1 and the XB7's barrel jack;
+    - 3 A on the modem lead, between terminal pin 3 (+12V_MODEM) and the XB7's barrel jack;
     - 7.5 A on PSU positive;
     - 10 A on the battery lead.
   - **The 3 A fuse is downstream of U4,** so it does not protect the BUS lead and needs no
@@ -543,40 +542,47 @@ BUS + reaches F1, a Würth 696108003002 holder for 5x20 mm fuse-links, and leave
     - The owner supplied the hook-up wire's sheet (2026-11-10): CnC Tech UL 1569, PVC, rated
       105 °C and 300 V, flame class VW-1. Its 16 AWG is 26 strands of 0.254 mm, 1.25 mm²,
       2.40 mm over the insulation, and 14.6 Ω/km at most [S: CnC Tech, UL 1569 Hook-Up Wire,
-      P/N 1569-XX-1-0500-0XX-1-TS, pp. 1, 2]. That is inside the terminal's 1.5 mm² limit.
+      P/N 1569-XX-1-0500-0XX-1-TS, pp. 1, 2]. That is inside the terminal's 16 AWG limit
+      [S: Phoenix COMBICON compact catalogue, p. 2].
       - Each 6 in conductor is 2.2 mΩ and dissipates 0.22 W at 10 A [D: 14.6 Ω/km x 0.1524 m;
         10² x 0.0022].
       - The sheet gives no current rating, so the 10 A benchmark above still stands on the
         code's figure alone. The marking on the lead itself was not read.
-    - The terminal takes 13.5 A, and the 2.5 mm BUS track rises 57 °C at a sustained 10 A
-      [D: IPC-2221]. So the lead, the terminal and the track ahead of F1 all stand behind the
-      10 A fuse.
-      - On the 2026-11-12 board that track is 26.3 mm long (28.2 mm on the 2026-11-11 board,
-        7.0 mm on the 16:06 board). Its nearest approach to a hole is 2.80 mm from H3's centre
-        [M], where the nylon hardware sits (section 6). On the 2026-11-11 board it was 2.52 mm
-        from H4's.
-    - Selectivity: the upstream fuses are 10 A and 7.5 A against F1's 3.15 A, and F1's melting
-      I²t is 22 A²s [S: Schurter, p. 3]. The owner supplied the enclosure fuses' sheet
-      (2026-11-10): Littelfuse MINI blade fuses, 32 V DC, interrupting 1000 A. Typical I²t is
-      122 A²s for the 10 A link and 82 A²s for the 7.5 A [S: Littelfuse MINI 32 V datasheet,
-      revised 2024-09-27, pp. 1, 2].
-      - **In a hard short on the board F1 melts first.** The 10 A link needs 5.5 times F1's
-        melting I²t and the 7.5 A link 3.7 times [D: 122 ÷ 22; 82 ÷ 22]. Those are typical
-        values, and F1's clearing I²t at 12 V is on neither sheet [I: falsified by a bench
-        short on VIN that opens the 10 A link].
-      - **Around 13 A the order is not guaranteed.** The 10 A link may open in 0.75 s at
-        13.5 A (its 135 % gate, 0.75 to 600 s) [S: Littelfuse, p. 3; D: 1.35 x 10]. F1 may
-        take 5 s at 12.6 A (its 4 In gate, 0.095 to 5 s) [S: Schurter, p. 2; D: 4 x 3.15].
-      - **The PSU cannot open the 7.5 A link ahead of F1.** Its 7.20 A ceiling is 96 % of
-        that link and 2.29 times F1's rating, which F1 opens within 30 min [D: 7.20 ÷ 7.5;
-        7.20 ÷ 3.15; S: Schurter, the 2.1 In gate].
+    - The terminal takes 17.5 A (IEC) and 10 A (UL) [S: Phoenix COMBICON compact catalogue,
+      p. 2], and the BUS track, 2.2 mm on both layers, rises 14.6 to 22.5 °C at a sustained
+      10 A [D: IPC-2221]. So the lead, the terminal and the track ahead of F1 all stand behind
+      the 10 A fuse. The terminal's UL figure equals that fuse's rating, with no margin.
+      - On the 2026-11-28 12:06 board that track is 5.34 mm long on each layer (26.3 mm on the
+        2026-11-12 board, where revision 9 gave 57 °C for its single 2.5 mm track). Its edge
+        comes no nearer than 4.47 mm to H3's centre [M].
+    - Selectivity: the upstream fuses are 10 A and 7.5 A against F1's 5 A, and F1's melting
+      I²t is 4.14 A²s [S: Littelfuse 251 datasheet, p. 2]. The owner supplied the enclosure
+      fuses' sheet (2026-11-10): Littelfuse MINI blade fuses, 32 V DC, interrupting 1000 A.
+      Typical I²t is 122 A²s for the 10 A link and 82 A²s for the 7.5 A [S: Littelfuse MINI
+      32 V datasheet, revised 2024-09-27, pp. 1, 2].
+      - **In a hard short on the board F1 melts first.** The 10 A link needs 29.5 times F1's
+        melting I²t and the 7.5 A link 19.8 times [D: 122 ÷ 4.14; 82 ÷ 4.14]. Those are
+        typical values, and F1's clearing I²t at 12 V is on neither sheet [I: falsified by a
+        bench short on VIN that opens the 10 A link].
+      - **From 10 A up the order is not guaranteed.** F1 opens 10 A (200 %) within 1 s
+        [S: Littelfuse 251, p. 1]. The 10 A link may open in 0.75 s at 13.5 A (its 135 %
+        gate, 0.75 to 600 s) [S: Littelfuse MINI, p. 3; D: 1.35 x 10]. Neither sheet gives a
+        time between those gates. Revision 9 found the same overlap around 13 A for the
+        3.15 A link.
+      - **Between 5 and 10 A only F1 can open.** The upstream links are under their ratings
+        there, and the PSU's 7.20 A ceiling is 96 % of the 7.5 A link [D: 7.20 ÷ 7.5]. F1's
+        sheet gives no opening time short of 4 h below 200 %, so such a fault may run for a
+        long time; the copper behind F1 carries it (above). Revision 9 gave the Schurter
+        link's gates here.
       - If the 10 A link does open first, the pack is off the bus while the PSU carries the
         load. The INA260 would then read the PSU-held bus and no pack current, as it does
         with a full pack at float, and the next outage would drop the modem at once
         [I: falsified by a section 8 alert that fires with the battery lead open].
-- Bulk decoupling on VIN: C4 47 µF 50 V aluminium electrolytic, plus C5 and C6 0.1 µF X7R.
-  - **C6 is U4's input capacitor.** Its VIN pad sits on the VIN track 3.3 mm of 2.0 mm copper
-    from U4 pad 2 [M: path trace]. Its GND pad returns through the pour.
+- Bulk decoupling on VIN: C4 47 µF 63 V aluminium electrolytic, 63YXJ47M6.3X11 [M: board
+  field] (revision 9 said 50 V), plus C5 and C6 0.1 µF X7R.
+  - **C6 is U4's input capacitor.** Its VIN pad sits on the VIN track 3.3 mm of 1.5 mm copper,
+    on each layer, from U4 pad 2 [M: path trace, 2026-11-28 12:06]. Its GND pad returns
+    through the pour.
   - **How far it may sit** (owner's question, 2026-11-11). A 0.1 µF ceramic helps a switcher
     only while the copper to it adds little inductance beside its own. Keep it within about
     10 mm of track of U4's VIN pin [I: a rule of thumb of about 1 nH per mm of trace;
@@ -595,8 +601,10 @@ U3 is a Pololu D24V7F3 step-down module in a 1x3 socket: pin 1 +3V3, pin 2 GND, 
 - U3 takes 4 to 36 V in and gives 600 mA continuous at most, with short-circuit and
   over-temperature protection and no reverse-voltage protection [S: Pololu #5592 product page,
   features list, read 2026-11-10]. The page gives no figure for its short-circuit current.
-- On the 2026-11-12 board the +3V3 trunk is 1.5 mm and its branches are 0.50 mm, with nothing
-  thinner [M: 63.4 mm of 1.5 mm and 28.8 mm of 0.50 mm, all front copper].
+- On the 2026-11-28 12:06 board the +3V3 trunk is 1.0 mm and its branches are 0.50 mm, with
+  nothing thinner [M: 52.6 mm of 1.0 mm and 33.3 mm of 0.50 mm, all front copper]. A 1.0 mm
+  track carries about 2.39 A at a 10 °C rise [D: IPC-2221, external, 35 µm]. The 2026-11-12
+  board's trunk was 1.5 mm, 63.4 mm long.
   - The 2026-11-11 board's 0.30 mm stub to R1 and the 0.20 mm segment inside its end are gone.
   - A 0.50 mm track rises only about 1.4 °C at U3's 600 mA (IPC-2221, external, 35 µm)
     [D: 0.6 = 0.048 x ΔT^0.44 x 27.1^0.725, with 27.1 mil² = 19.7 mil x 1.378 mil]. So U3
@@ -956,29 +964,60 @@ None of them has run on hardware.
 - H3 sits under U3. H2 now sits under no module; its centre is 3.57 mm from the upright U4's
   nearest face [D: 31.53 − 27.96, from the 3D models]. U4's flat-mount courtyard still
   overlaps it in DRC (section 4.3).
-- **Keep the hardware nylon.** The nearest non-GND front copper to each hole's centre is [M]:
-  - H1: +3V3, 1.86 mm. A metal head or washer wider than 3.7 mm would sit on that track
-    [D: 2 x 1.86].
-  - H2: TB2 pad 1 (+3V3), 4.42 mm. On the 2026-11-11 board H2 was 2.94 mm from Alert.
-  - H3: BUS, 2.80 mm. That copper is ahead of F1, behind only the 10 A battery fuse.
+- **Keep the hardware nylon.** The nearest non-GND front copper to each hole's centre, on the
+  2026-11-28 12:06 board, is [M]:
+  - H1: a 0.50 mm +3V3 track, 2.29 mm. A metal head or washer wider than 4.6 mm would sit on
+    it [D: 2 x 2.29].
+  - H2: a 0.50 mm PSU_SENSE track, 2.51 mm.
+  - H3: the 1.0 mm +3V3 trunk, 2.51 mm. BUS, ahead of F1 and behind only the 10 A battery
+    fuse, is 4.47 mm away (terminal pad 1 and its track).
+  - Revision 9 gave the 2026-11-12 board's 1.86, 4.42 and 2.80 mm.
 - **Three "REF\*\*" M3 screw placeholders still sit over the holes.** They cause 9 of the 13 DRC
   errors (section 7). The owner deletes them when the board is finalised (open item 4).
 - **The bottom standoffs are 15 mm** (owner, 2026-11-11). The 3D view's Würth 15 mm standoffs
-  are therefore the real length, not placeholders. F1's floor clearance follows from them
+  are therefore the real length, not placeholders. F1's floor clearance depends on them
   (below).
 
-**F1 on the bottom side** (2026-11-12 board):
-- The Würth 696108003002 holder is fitted on the back at (45.10, 63.08) [M], with no cover
-  (owner, 2026-11-12).
-- **Its floor clearance is 3.5 mm** [D: 15 − 11.5]. The terms are the 15 mm bottom standoffs
-  (owner, 2026-11-11) and the holder's 11.5 mm height [S: Würth drawing 696 108 003 002, rev D,
-  sheet 1]. KiCad's 3D model includes a cover and reaches 22.28 mm below the board [M: 3D
-  models], so the 3D view overstates the holder.
-- **With no cover, the link and both clips are bare.** The pad 1 clip is BUS, ahead of F1 and
-  behind only the 10 A battery fuse; the pad 2 clip is VIN. Nothing conductive may sit under
-  the board within that 3.5 mm. The enclosure is ABS [S: `../docs/wiring.md`].
-- F1's pins come through to the front. Pad 2's is under the upright U4, 2.42 mm below the
-  module [M: 3D models], so even an untrimmed tail clears it.
+**F1 on the bottom side** (2026-11-28 12:06 board):
+- F1 is a Littelfuse 0251005.MXL axial link standing upright on the back, on KiCad's
+  R_Axial_DIN0309 vertical footprint: 5.08 mm pad pitch, 0.8 mm drills, pad 1 BUS at
+  (24.83, 64.07), pad 2 VIN at (24.83, 69.15) [M]. There is no holder and no cover.
+- **Its floor clearance is not known.** How far the standing link reaches below the board was
+  not measured. Measure it on the fitted part against the 15 mm standoffs (open item 41).
+- **Its leads are bare.** The pad 1 lead is BUS, ahead of F1 and behind only the 10 A battery
+  fuse; the pad 2 lead is VIN. Nothing conductive may sit under the board near it. The
+  enclosure is ABS [S: `../docs/wiring.md`].
+- The footprint draws no courtyard [M], so DRC does not check F1 against its neighbours.
+- Revision 9 described a Würth 696108003002 fuse holder at (45.10, 63.08), 3.5 mm above the
+  floor, with F1's pad 2 tail under U4. None of that applies to this board.
+
+**Parts named on the 2026-11-28 12:06 board** [M: each footprint's Value field]. This is what a
+regenerated BOM would list; the board folder's 09:31 BOM.csv is older (section 7).
+
+| Ref | Part |
+|---|---|
+| BUS | Phoenix 1984620, PT 1,5/3-3,5-H, 3-pole, 3.5 mm |
+| C1 | 10 µF 25 V X5R radial, FG18X5R1E106MRT00 |
+| C2, C3, C5, C6, C7 | 0.1 µF 50 V X7R radial, K104K10X7RF53L2 |
+| C4 | 47 µF 63 V aluminium electrolytic, 63YXJ47M6.3X11 |
+| C8 | 10 nF 50 V X7R radial, K103K10X7RF53L2 |
+| C10 | 33 µF 25 V X5R radial, FG16X5R1E336MRT00 |
+| F1 | Littelfuse 0251005.MXL, 5 A very-fast, axial |
+| Q1, Q2 | 2N3904 |
+| R1 | 10 kΩ, RNMF14FTC10K0 |
+| R2, R3, R4, R7, R9 | 100 kΩ, RNMF14FTC100K |
+| R5 | 22 kΩ, RNMF14FTC22K0 |
+| R6 | 18 kΩ, RNMF14FTC18K0 |
+| R8 | 4.7 kΩ, RNMF14FTC4K70, **DNP** |
+| R10 | 33 kΩ; no part number. Its Description reads "RES 33KOHM 1% 1/4W AXIAL" (item 38) |
+| TB2 | 4-pole, 2.54 mm; its Value is a footprint name, VN04A1500000G (items 5 and 30) |
+| U1 | XIAO ESP32C3, socketed |
+| U2 | Adafruit INA260 breakout, socketed |
+| U3 | Pololu D24V7F3, socketed |
+| U4 | Pololu S13V25F12 (#4984), upright |
+
+- The three REF\*\* M3 screw placeholders are not excluded from the BOM [M] (item 4); H1 to H3
+  and the two test pads, GND and PSU, are.
 
 **U4 upright on the top side** (2026-11-12 board):
 - The module stands on a right-angle 1x5 header, the owner's own part (section 4.3; open item
@@ -1052,7 +1091,7 @@ header (owner, 2026-11-11). The figures below are pads inside each module's outl
 **Assembly order:**
 1. Solder the parts that go under the modules before their sockets. Seat C4 upright.
 2. Trim every solder tail flush (owner, 2026-11-11).
-3. Fit F1's holder on the back. It has no cover: keep the board's underside clear (above).
+3. Fit F1 upright on the back. Its leads are bare: keep the board's underside clear (above).
 4. Check which way U4's module faces against its pads (section 4.3; open item 32). Then fit
    it upright on its right-angle header and solder the five joints on the back.
 5. Fit each screw before the module above it: H1's rest (11.0 mm at most) before the INA260,
@@ -1062,7 +1101,7 @@ header (owner, 2026-11-11). The figures below are pads inside each module's outl
    screws sit at or under the module edges.
 7. Check TB2 with a meter before the sensor goes on. Then seat the modules.
 
-## 7. Verification status (2026-11-12)
+## 7. Verification status (2026-11-12; partly 2026-11-28)
 
 | Check | Result |
 |---|---|
@@ -1073,13 +1112,13 @@ header (owner, 2026-11-11). The figures below are pads inside each module's outl
 | Netlist, read from the 2026-11-12 board's pads | Agrees with sections 3, 4 and 4.7, and with the pins firmware V4.0 uses [M]: XIAO pads 2 to 6, 11, 12 and 13, and the INA260's pads 1 to 5 |
 | Fabrication limits, 2026-11-12 board | Smallest via drill 0.30 mm, smallest plated pad drill 0.70 mm (R1), via annular ring 0.15 mm, narrowest track 0.25 mm, copper to the outline's centre line 0.53 mm (F1 pad 1 and the BUS track) [M]. Each clears the OSH Park 2-layer limit: 10 mil drill, 5 mil annular ring, 6 mil trace and space, 15 mil board-edge keepout, which are 0.254, 0.127, 0.1524 and 0.381 mm [S: OSH Park 2-layer service page, read 2026-11-10; D: mil x 0.0254]. The review tool's profile holds the same four figures; **it was not re-run on this board**. On the 2026-11-11 board its verdict, "OUTSIDE OSH LIMITS: hole-to-hole edge gap, mask web, different-net pads", came only from the three REF** screw placeholders |
 | GND pour | **Not re-measured on the 2026-11-12 board** (a check that did not run for this revision). That board has one GND zone filling both layers and 85 vias, of which only the one on SDA is not GND [M]. The 2026-11-11 board had 89, with non-GND vias on PSU_SENSE, SCL and SDA. DRC reports 0 unconnected [M], so every GND pad and via reaches the pour, but islands and part-covered vias were not counted. Earlier saves: 15:22 board, 13 islands on the front and 6 on the back, each tied to GND by a via or a plated pad; one GND via, at (35.05, 39.05), sat only partly inside the front fill [M]. 16:06 board: of 84 GND vias the check flagged one, at (16.75, 66.75), 9/16 inside the fill and 0.37 mm from BUS pad 1 [M] |
-| Track widths against load, 2026-11-12 board | Every track was measured by net and layer [M: `pcbnew`]. BUS 2.5 mm. VIN 2.0 mm from F1 to U4 and to C4, 1.5 mm from C4 to U3. +12V_MODEM 2.0 then 2.5 mm, on the back. +3V3 1.5 mm trunk, 0.50 mm branches. PSU_SENSE 0.50 mm. Signals 0.25 mm, DQ 0.30 mm. No via on BUS, VIN, +12V_MODEM or PSU_SENSE. At a 10 °C rise the copper carries 4.65 A at 2.5 mm, 3.95 A at 2.0 mm, 3.21 A at 1.5 mm, 2.39 A at 1.0 mm, 1.45 A at 0.50 mm, 1.00 A at 0.30 mm and 0.88 A at 0.25 mm [D: IPC-2221 external, 0.048 x ΔT^0.44 x A^0.725, 35 µm]. Against those: 2.15 A peak on BUS and VIN (rise 1.7 °C at 2.5 mm, 2.5 °C at 2.0 mm), 1.49 A on +12V_MODEM (1.1 °C at 2.0 mm), under 0.14 A on +3V3 [D: 0.45 W ÷ 3.3 V, section 1.7], and signal currents of milliamps. **Every net passes** |
-| Track widths against the protection behind them | Behind F1 (3.15 A): section 4.1; the worst is 52 °C on the 1.5 mm section of the branch to U3 at 6.62 A for up to 30 min [D] (revision 7: 47 °C on 1.6 mm). Ahead of F1: the 2.5 mm BUS track rises 57 °C at the battery lead's 10 A fuse [D], over 26.3 mm. Behind U4: 2.0 mm rises 18 °C at U4's 5.1 A output limit [D; S: Pololu #4984], and the modem lead has its own 3 A fuse. Behind U3: 0.50 mm rises about 1.4 °C at 600 mA [D; section 4.2]. **PSU_SENSE is the exception:** its 0.50 mm copper has no fuse behind it until the lead is fused (section 3; open item 25) |
+| Track widths against load, 2026-11-28 12:06 board | Every power track was measured by net and layer [M: pcb-eval dump]. BUS 2.2 mm on both layers. VIN 1.5 mm on both layers, with two vias. +12V_MODEM 1.1 mm on both layers, plus a 0.25 mm stub to R9 on the back. +3V3 1.0 mm trunk and 0.50 mm branches, front only. No via on BUS, +12V_MODEM or PSU_SENSE. At a 10 °C rise one track carries 4.24 A at 2.2 mm, 3.21 A at 1.5 mm, 2.56 A at 1.1 mm, 2.39 A at 1.0 mm, 1.45 A at 0.50 mm and 0.88 A at 0.25 mm [D: IPC-2221 external, 0.048 x ΔT^0.44 x A^0.725, 35 µm]. For a pair on both layers the rise is a range: the current split equally between two tracks, to one track of twice the width [D]. Against those: 2.15 A peak on BUS (0.4 to 0.7 °C) and VIN (0.8 to 1.3 °C), 1.49 A on +12V_MODEM (0.6 to 0.9 °C), under 0.14 A on +3V3 [D: 0.45 W ÷ 3.3 V, section 1.7], and milliamps elsewhere. **Every net passes.** The signals are 0.25 mm, and 0.30 mm on GPIO2 and MODEM_EN; PSU_SENSE is 0.50 mm, all on the front; nothing is thinner than 0.25 mm [M] |
+| Track widths against the protection behind them, 2026-11-28 12:06 board | Behind F1 (5 A, 0251005): VIN, 1.5 mm on both layers, rises 5.7 to 8.7 °C at 5 A, which the link may carry for 4 h or more, and 27 to 42 °C if 10 A were held, which it opens within 1 s [D; S: Littelfuse 251, p. 1] (section 4.1). Ahead of F1: BUS, 2.2 mm on both layers, rises 14.6 to 22.5 °C at the battery lead's 10 A fuse [D], over 5.34 mm. Behind U4: +12V_MODEM, 1.1 mm on both layers, rises 9.9 to 15.2 °C at U4's 5.1 A output limit [D; S: Pololu #4984], and the modem lead has its own 3 A fuse. Behind U3: 0.50 mm rises about 1.4 °C at 600 mA [D; section 4.2]. **Two exceptions.** PSU_SENSE's 0.50 mm copper has no fuse behind it until the lead is fused (section 3; open item 25). **R9's 0.25 mm feed** has only U4's 5.1 A limit behind it: one such track carries 0.88 A at a 10 °C rise [D], and 5.1 A lies far beyond the range IPC-2221's charts cover, so no rise is quoted. A short from it to GND may overheat it and open it [I: falsified by a bench short at U4's limit that leaves the track intact] (open item 41). Revision 9 gave 52 °C and 57 °C as the 2026-11-12 board's worst cases |
 | Thermal reliefs, 2026-11-12 board | **Not re-measured** (a check that did not run for revision 8 or 9). The 16:06 figures below were for that board's two GND zones; the 2026-11-11 and 2026-11-12 boards have one zone on both layers, and its spoke settings and per-pad spoke counts were not read. Re-measure before fabrication (open item 24). 16:06 board: both GND zones use thermal reliefs with 0.5 mm spokes and a 0.5 mm gap; every spoke measured 0.49 to 0.50 mm wide [M: fill sampled on a ring around each pad]. Every GND pad has at least 2 spokes on each layer: BUS pad 2 has 4 + 4 (front + back), U4's GND pins 4 + 4 and 2 + 2, U3, U2 and C4 2 + 2, Q1 and Q2 3 + 3, the rest 2 to 4 per layer. BUS, VIN and +12V_MODEM pads connect by tracks, not zones. The GND lead carries at most about 0.66 A (section 1.3), which is 0.08 A per spoke at BUS pad 2 [D: 0.66 ÷ 8]. Even the 10 A upstream fuse through those 8 spokes is 1.25 A each, under the 1.45 A a 0.5 mm spoke carries at a 10 °C rise [D]. **All pass** |
 | Schematic ERC | Not re-run. It was 0 on 2026-11-08 18:48 [M] |
-| BOM CSV in the board folder | **Regenerated 2026-11-12 13:29**, before the board's 14:25 save [M: file times], so it was not checked as a whole against that save. It lists C8 (K103K10X7RF53L2) and TB2 on the 282834-4 footprint [M]. Two faults remain (open item 5): it lists R8 at quantity 1 although the board marks R8 DNP, and its TB2 line names a footprint, not a part [M]. The 2026-11-11 16:14 BOM had the same two faults, the second on the PSU_SENSE block's line |
-| Gerber archive in the board folder | Written 2026-11-12 13:30, before the board's 14:25 save [M: file times], so it does not describe this board. Regenerate before ordering (open item 37) |
-| Terminal block against its footprint | **BUS: resolved on the 16:06 board.** The footprint is 3.81 mm pitch with 1.1 mm holes [M], and the part is 3.81 mm with a 1.1 mm hole [S: Phoenix 5442769 catalogue sheet, section 3] (open item 26, closed). **TB2:** 4 poles on KiCad's TerminalBlock_TE_282834-4 footprint, 2.54 mm with 1.20 mm holes [M]; its Value names VN04A1500000G; no maker's sheet read (open item 30). The 2026-11-11 board's 2-pole PSU_SENSE block (TE 282834-2) is gone |
+| BOM CSV in the board folder | **Written 2026-11-28 09:31**, before the 10:32 and 12:06 saves [M: file times], so it does not describe the 12:06 board. Against that board's fields it names YO0401500000G for the BUS terminal where the board names 1984620, lacks R9 and R10, lists R8 at quantity 1 although the board marks R8 DNP, lists the three REF\*\* placeholders at quantity 3, and gives TB2 a footprint name as its Value [M]. Section 6 lists the parts the board's own fields name. Regenerate after the last save (open items 5 and 37) |
+| Gerber archive in the board folder | Written 2026-11-28 09:31 (zip 09:32), before the 10:32 and 12:06 saves [M: file times], so it does not describe the 12:06 board. Regenerate before ordering (open item 37) |
+| Terminal block against its footprint | **BUS, 2026-11-28 12:06 board:** Phoenix 1984620 (PT 1,5/3-3,5-H) on KiCad's PT-1,5-3-3.5-H footprint, 3.50 mm pitch with 1.2 mm holes [M]; the catalogue gives 3.5 mm [S: Phoenix COMBICON compact catalogue, p. 2]. No dimensioned drawing was read, so the pin against the hole is not checked (section 3; open item 26). **TB2:** 4 poles on KiCad's TerminalBlock_TE_282834-4 footprint, 2.54 mm with 1.30 mm holes [M]; its Value names VN04A1500000G; no maker's sheet read (open item 30). Revision 9's 5442769 at 3.81 mm, and its 1.20 mm for TB2's holes, are superseded |
 | Datasheets read for revision 6 | F1's link and holder, the 3-pole terminal, the PSU's overload wording, U3, U4's current curve, the INA260 breakout's print, the OSH Park limits, and the ESP-IDF and ESPHome pages section 8 cites. Each is cited where it is used and listed under Sources |
 | Datasheets supplied by the owner for revision 7 | The 2-pole terminal (Phoenix 5442756), the hook-up wire (CnC Tech UL 1569) and the enclosure's blade fuses (Littelfuse MINI 32 V). The part numbers on the wire and the fuses in hand were not read against those sheets. The 2026-11-11 board no longer uses 5442756 (section 3) |
 | Owner's facts for revision 8 (2026-11-11) | U4's header gap 2.5 mm; U4's M2 holes unplated; every solder tail trimmed; bottom standoffs 15 mm; each top module on an 8.5 mm female and a 2.5 mm male header, 11 mm up. Fit figures that follow from them are in sections 4.3 and 6. Several rest on KiCad's 3D view, not on drawings, and are tagged so |
@@ -1089,9 +1128,10 @@ header (owner, 2026-11-11). The figures below are pads inside each module's outl
 | U4 pin order on the actual module | EN is next to VIN on the module's 0.1 in row (owner, 2026-11-10). The footprint agrees: pad 1 MODEM_EN, pad 2 VIN, pads 3 and 4 GND, pad 5 +12V_MODEM [M] (open item 8, closed). **Upright on a right-angle header, which way the module faces now sets the order** (section 4.3; open item 32) |
 | Rev 4 firmware | V4.0 written. Its configuration is valid and it compiles on ESPHome 2026.10.2: real compile, exit 0, and `-Wall -Wextra` adds no warning to the deployed firmware's baseline [M, 2026-11-09]. **Never flashed or bench-tested** (section 8.1) |
 | System, section 1 (2026-11-09) | PSU set point 13.6 V and the new pack (owner). The installed PSU's OVP range, U4's output and the new pack's capacity are **not checked** (open items 11, 13 and 14) |
-| Rev 4.1-MODEM board, 2026-11-28 12:06 | DRC: 111 violations, 20 errors, 91 warnings, 0 unconnected; schematic parity not checked, no schematic [M]. Errors by cause in section 4.8. The other rows of this table describe the 2026-11-12 board (item 41) |
+| Rev 4.1-MODEM board, 2026-11-28 12:06 | DRC: 111 violations, 20 errors, 91 warnings, 0 unconnected; schematic parity not checked, no schematic [M]. Errors by cause in section 4.8. The rows that name the 12:06 board, and the BOM, Gerber and terminal rows, describe it; the other rows describe the 2026-11-12 board (item 41) |
 | Firmware V4.4, 2026-11-28 | Configuration valid; real compile on ESPHome 2026.11.1, exit 0, no warnings, 989,008-byte OTA image [M]. The bench procedure's Build B compiles too. **Never flashed or bench-tested** (section 4.8) |
 | Owner's facts for revision 10 (2026-11-28) | The probe head's pull-up is 4.7 kΩ. U4's header is 2.5 mm, which clears R9 and R10. VIN is 1.5 mm on both layers. The tap's net is named MODEM_12V_SENSE |
+| Datasheets read for revision 11 (2026-11-28) | Littelfuse 251 datasheet, revised 2024-09-26, pp. 1 and 2, for F1. Its p. 2 table was read as an image, because text extraction misplaces its rows. Phoenix COMBICON compact catalogue, p. 2, for 1984620's ratings. No drawing of 1984620 was read |
 
 ## 8. Firmware requirements for Rev 4
 
@@ -1325,10 +1365,13 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
    parity items (section 7): the 3-pole terminal, the horizontal resistors, R8, C8, the BUS net
    name, the 4-pole TB2 with PSU_SENSE on pad 4, the moved and renamed holes and the removed
    test points.
-   **BOM CSV:** regenerated 2026-11-12 13:29, before the 14:25 save, and it still lists R8
-   (quantity 1) and gives TB2 a footprint name as its value [M]. **R8 is DNP** (item 27), and
-   the 2026-11-12 board marks it so [M]. Set TB2's Value to the part number and exclude R8 from
-   the BOM, then regenerate it after the last board save.
+   **BOM CSV:** the board folder's BOM was written 2026-11-28 09:31, before the 10:32 and 12:06
+   saves [M: file times]. Against the 12:06 board it names YO0401500000G for the BUS terminal
+   (the board names 1984620), lacks R9 and R10, lists R8 at quantity 1 and the three REF\*\*
+   placeholders at quantity 3, and gives TB2 a footprint name as its value [M]. **R8 is DNP**
+   (item 27), and the board marks it so [M]. Set TB2's Value to the part number, name R10's
+   part (item 38), exclude R8 and the placeholders from the BOM, then regenerate it after the
+   last board save. Section 6 lists what the board's fields name.
 6. **HDR-60-12 decay:** how long the output takes to fall after AC loss is unmeasured. It sets
    the delay before a shed takes effect. On section 1.8's bracket the shed comes 3 to 9.6 h into
    an outage [I], so a decay of seconds or minutes would not matter. It also sets the debounce
@@ -1346,10 +1389,10 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
    - That the square pads are the grounds is read from a picture with no labels [I: falsified
      by a meter between those pads and the module's GND]. The owner's answer settles which end
      is EN.
-9. **Resistors:** the board's fields now name the RNMF14 parts (section 6); the BOM is still
-   to be corrected (item 5). ~~**INA260 standoff:** check whether a breakout mounting hole
-   lines up with H1.~~ **RESOLVED 2026-11-10:** neither does; H1's standoff is a rest under the
-   breakout (section 6).
+9. **Resistors:** the board's fields now name the RNMF14 parts, except R10's (section 6; item
+   38); the BOM is still to be corrected (item 5). ~~**INA260 standoff:** check whether a
+   breakout mounting hole lines up with H1.~~ **RESOLVED 2026-11-10:** neither does; H1's
+   standoff is a rest under the breakout (section 6).
 10. **The BUS terminal's net name:** BATT_RAW invited wiring it to Battery+. That would take the
     modem's ~1 A out of the INA260's view on battery (section 1.3).
     - The 15:22 board names the net BUS and marks the pole "+" [M]. The schematic still says
@@ -1398,8 +1441,11 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     (section 4.1). One point stays on record: the link's maximum dissipation at 1.5 times its
     rated current, 4.0 W, is above the holder's 1.6 W rated power acceptance [S: both sheets,
     section 4.1].
+    **Superseded on the board:** F1 is now a Littelfuse 0251005.MXL, 5 A very-fast, with no
+    holder [M: board field, 2026-11-28 12:06; owner, 2026-11-25] (section 4.1, revision 11).
     The enclosure's fuses are recorded (owner, 2026-11-09):
-    - 3 A on the modem lead, between terminal pin 1 and the barrel jack;
+    - 3 A on the modem lead, between the terminal's +12V_MODEM pole (pin 3 since 2026-11-20)
+      and the barrel jack;
     - 7.5 A on PSU positive;
     - 10 A on the battery lead.
 
@@ -1448,6 +1494,9 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     change the footprint or the part. **Do not order the board before this is settled.**~~
     **RESOLVED on the 16:06 board:** the owner changed the footprint to 3.81 mm, and it matches
     Phoenix's sheet for 5442769 in pitch and hole (section 3).
+    **Part changed by 2026-11-22:** the board now uses Phoenix 1984620 (PT 1,5/3-3,5-H) at
+    3.5 mm on KiCad's matching footprint, with 1.2 mm holes [M; S: Phoenix COMBICON compact
+    catalogue, p. 2]. The pitch agrees; the pin against the hole is not checked (section 3).
 27. ~~**Two 1-Wire pull-ups:** R8 on the board and the one in the sensor lead sit in parallel
     (section 4.6). Read the lead's value, and decide whether to fit R8.~~ **RESOLVED
     2026-11-10:** R8 is not fitted; the sensor in service has its pull-up in its head (owner).
@@ -1471,8 +1520,10 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     - C4 standing upright: its can is 0.43 mm from U3's outline [D];
     - TB2's top under the INA260 breakout: 1.92 mm in the 3D models, about 2.5 mm on the owner's
       11.0 mm stack [M: 3D models; D] (no maker's drawing read, item 30);
-    - F1's holder, with no cover, 3.5 mm above the enclosure floor [D: section 6];
-    - U4's module over C6 and over F1's pad 2 tail: 8.9 mm and 2.42 mm in the 3D models [M].
+    - F1, standing on the back with bare leads; its clearance to the enclosure floor is not
+      measured (section 6);
+    - U4's module over C6: 8.9 mm in the 2026-11-12 board's 3D models [M]. F1's pad 2 tail sat
+      under it too on that board, at 2.42 mm.
     - Rev 4.1-MODEM: R9 and R10 under U4's lower edge, 0.72 mm below it if the owner's 2.5 mm
       header sets that edge [D] (section 4.8).
 30. **The PSU_SENSE terminal** (a 2-pole block until 2026-11-11, pole 4 of TB2 since
@@ -1501,14 +1552,18 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     way. Fitted the other way it shorts VIN to GND behind F1 (sections 4.3 and 5).
 33. **U4's efficiency below 12 V in:** run the bench test in section 4.3 at 10.0, 11.0, 11.8,
     12.0 and 13.6 V. Until then section 1.7 budgets 85 % below 12 V.
-34. **F1's rating on the silk:** the back silk reads only "F1" [M]. Add "3.15 A T" so a
-    replacement link is not chosen from memory.
+34. **F1's rating on the silk:** the back silk reads only "F1" [M: 2026-11-28 12:06 board].
+    Add "5A 0251005" so a replacement link is not chosen from memory. (Revision 9 asked for
+    "3.15 A T", for the link then named.)
 35. **U4's courtyard and fab outline:** they still draw the module lying flat, past the board
     edge (section 4.3), and cause the U4/H2 DRC error. Redraw them for the upright module.
-36. **BUS pad 3's silk:** it reads "+", as pad 1 does with "MODEM" [M]. Name pad 3 as the bus
-    input so the two "+" labels cannot be swapped.
-37. **Gerbers:** the archive in the board folder was written at 13:30, before the 14:25 save
-    [M]. Regenerate it, and the BOM (item 5), after the last board save and before ordering.
+36. ~~**BUS pad 3's silk:** it reads "+", as pad 1 does with "MODEM" [M]. Name pad 3 as the bus
+    input so the two "+" labels cannot be swapped.~~ **RESOLVED on the 2026-11-28 12:06
+    board:** "+BUS" labels pad 1, the bus input, and "+12V" and "MODEM" label pad 3 [M]
+    (section 3).
+37. **Gerbers:** the archive in the board folder was written 2026-11-28 09:31, before the
+    10:32 and 12:06 saves [M: file times] (on 2026-11-12 it was 13:30, before the 14:25 save).
+    Regenerate it, and the BOM (item 5), after the last board save and before ordering.
 38. **The 12 V readback** (Rev 4.1-MODEM, section 4.8):
     - On the bench: in T1, read XIAO pad 11 against GND (2.73 to 3.24 V, about 0.248 x U4's
       output) and see "Modem 12V Present" ON. In T4, see it go OFF with EN low, which tests the
@@ -1541,21 +1596,21 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 41. **Sections still describing the 2026-11-12 board.** The 2026-11-28 evaluation of the Rev
     4.1-MODEM board found these [M: its 09:28 and 10:32 saves, unless tagged]. Bring them into
     line before ordering:
-    - **F1:** the board names Littelfuse 0251005.MXL, a 5 A very-fast link, on a vertical axial
-      footprint on the back [M]. Sections 1.7, 4.1, 6 and 7 and item 34 describe the 3.15 A
-      Schurter link in a Würth holder. The 251 sheet derates the 5 A link to 3.75 A continuous
-      [S: Littelfuse 251 datasheet, revised 2024-09-26].
-    - **The BUS terminal:** Phoenix PT 1,5/3-3,5-H, order number 1984620, at 3.5 mm pitch:
-      17.5 A IEC, 10 A and 300 V UL, 26 to 16 AWG [S: Phoenix COMBICON compact catalogue,
-      p. 2]. Section 3 describes 5442769 at 3.81 mm. The BOM still names YO0401500000G [M].
-    - **Track widths:** BUS 2.2 mm on both layers; VIN 1.5 mm on both layers, with two vias
-      (owner, 2026-11-28; [M] on the 10:32 save); +12V_MODEM 1.1 mm on both layers; the +3V3
-      trunk 1.0 mm. Sections 4.1, 4.2 and 7 give the 2026-11-12 widths, and their resistance
-      and temperature-rise figures follow from those.
-    - **DRC and the BOM:** section 7's DRC rows describe the 2026-11-12 board; section 4.8 has
-      the 12:06 save's. The BOM of 09:31 lists the REF\*\* placeholders at quantity 3 and R8 at
-      quantity 1 although R8 is DNP, and TB2's Value is still a footprint name (item 5).
-      Regenerate the BOM and the Gerbers after the last save (item 37).
+    - ~~**F1, the BUS terminal, track widths and the BOM.**~~ **Done in revision 11** for the
+      12:06 save: sections 1.7, 3, 4.1, 4.2, 6 and 7 and items 5, 9, 21, 26, 34, 36 and 37.
+    - **Still open from revision 11:**
+      - F1's clearance to the enclosure floor, standing on the back: measure the fitted link
+        (section 6).
+      - Inrush through the very-fast F1 when the bus is plugged in: not measured (section 4.1).
+      - R9's 0.25 mm feed has only U4's 5.1 A limit behind it (section 7). Proposal, not
+        adopted: put R9's +12V end beside U4 pad 5, so the long run sits behind R9's
+        100 kΩ and a short on it draws 0.12 mA [D: 12 V ÷ 100 kΩ]. Widening the feed is the
+        other way out.
+      - The pack's prospective short-circuit current at the board, against F1's 300 A
+        interrupting rating at 125 VDC: not measured or calculated (section 4.1).
+      - 1984620's dimensioned drawing, for the pin against the 1.2 mm hole (section 3).
+    - **DRC:** section 7's DRC rows describe the 2026-11-12 board; section 4.8 has the 12:06
+      save's.
     - **The "12V_PSU" teardrop zone** (section 4.8).
     - The saves between 2026-11-12 and 2026-11-28 are not described here.
 
@@ -1610,3 +1665,4 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 | 8 | 2026-11-11 | Brought into line with the board saved 2026-11-11 16:18, a re-layout, and the owner's facts of that day. Board: outline 37.78 x 51.46 mm (section 6); PSU_SENSE is a TE 282834-2 with the signal on pad 1, and its copper is 0.50 mm (section 3); TB2 is reversed, pad 1 DQ to pad 3 +3V3, with each label at its own pad (section 3; item 1); only the VIN test point remains, and U4's output is measured at its VOUT header joint (sections 1 and 3; item 13); R8 is marked DNP (section 4.6). Sections 4.1 and 4.2 re-measured: track widths, lengths, resistance and the rise behind F1. Owner's facts: U4's header gap is 2.5 mm, its M2 holes are unplated, every tail is trimmed, the bottom standoffs are 15 mm, and the top modules sit 11 mm up on 8.5 mm female and 2.5 mm male headers. From those: U4 clears the floor by 2.8 mm (section 4.3; item 23's clearance closed). The hazard at U4's hole row is now C6 and F1, not Q2 (sections 5 and 6). C6 needs no move (section 4.1). Section 6 rewritten for the new holes, the parts under each module, and an assembly order. Section 7 re-run: 91 violations, 39 errors, 0 unconnected, 51 parity; thermal reliefs and GND islands not re-measured (item 24). Items 1, 3, 4, 5, 13, 24, 25 and 29 updated; item 30's part replaced, with TE's sheet not read. Revision 7's "about 10 mm" for the XIAO's height is replaced by the owner's 11 mm (section 4.7) |
 | 9 | 2026-11-12 | Brought into line with the board saved 2026-11-12 14:25 and with Pololu's efficiency graph. Board: U4 stands upright on the top side on a right-angle 1x5 header, with its joints on the back, and F1's holder is on the bottom side with no cover (sections 4.3 and 6); outline 36.88 x 51.46 mm and holes H1 to H3 (section 6); PSU_SENSE is pole 4 of a 4-pole TB2, beside GND, and the 2-pole block is gone (section 3; item 25); C8, 10 nF, is new under the XIAO (section 4.4); the VIN test point is gone, so U4's output is measured at its pad 5 joint (item 13). Sections 4.1 and 4.2 re-measured. Section 4.3: the graph gives about 96 % [S] at the modem's 1.0 to 1.5 A with 12 V in, so 0.51 to 0.60 W [D], but it has no curve between 5 and 12 V in, so the budget keeps its 85 % floor below 12 V until a bench test (item 33). The upright mount ends the floor clearance and the hazards at U4's hole row; fitted facing the wrong way, U4 shorts VIN to GND (section 5; item 32). Section 7 re-run: 54 violations, 13 errors, 0 unconnected, 56 parity. An interim review of this board quoted 56 violations from a run without the project's library tables; that figure was the run's, not the board's (section 7). Items 1, 3, 4, 5, 13, 23, 24, 25, 29 and 30 updated; items 31 to 37 opened |
 | 10 | 2026-11-28 | The Rev 4.1-MODEM board, saved 2026-11-28 12:06, in a new section 4.8, and firmware V4.4. DQ moves from GPIO10 to GPIO2, and TB2's pads 2 and 3 swap (pad 2 GND, pad 3 DQ). GPIO2 is a strapping pin; the probe head's 4.7 kΩ pull-up (owner) holds it, and R8 stays DNP. GPIO10 now reads U4's output through R9 100 kΩ and R10 33 kΩ, net MODEM_12V_SENSE: 2.73 to 3.24 V at the pin [D], digital only. R9 and R10 sit under U4's lower edge; the owner's 2.5 mm header clears them, and their 4 DRC errors are accepted. DRC on the 12:06 save: 111 violations, 20 errors, 0 unconnected; parity not checked. Pointers in sections 2, 3, 4.3, 4.6, 4.7, 7 and 8. Items 29 and 31 updated; 38 to 41 opened, with two proposals not adopted (a reverse-polarity P-FET on VIN, 470 Ω in DQ) and the sections that still describe the 2026-11-12 board |
+| 11 | 2026-11-28 | F1, the BUS terminal, track widths and the BOM brought into line with the Rev 4.1-MODEM board saved 2026-11-28 12:06 (sections 1.3, 1.7, 2, 3, 4.1, 4.2, 6 and 7; items 5, 9, 21, 26, 34, 36, 37 and 41). F1 is a Littelfuse 0251005.MXL, 5 A very-fast, upright on the back with no holder: 3.75 A continuous after the sheet's 25 % derating, melting I²t 4.14 A²s [S]; section 1.7's 1.74 A is 46 % of that allowance [D]. The BUS terminal is Phoenix 1984620 at 3.5 mm, 17.5 A IEC and 10 A UL [S], with pad 1 BUS and pad 3 +12V_MODEM since 2026-11-20 (owner). Widths [M]: BUS 2.2 mm, VIN 1.5 mm and +12V_MODEM 1.1 mm, each on both layers; +3V3 trunk 1.0 mm. Resistance from a 2-D solve [D]. A parts list from the board's own fields (section 6); the 09:31 BOM.csv and Gerbers predate the 12:06 save. New open points: F1's floor clearance, inrush through a very-fast link, the pack's prospective short-circuit current against F1's 300 A interrupting rating, and R9's 0.25 mm feed behind only U4's 5.1 A limit. Corrections: TB2's holes are 1.30 mm, not 1.20; C4 is 63 V, not 50 V |
