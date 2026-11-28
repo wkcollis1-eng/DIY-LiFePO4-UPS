@@ -1,5 +1,5 @@
 # ============================================================================
-# UPS Monitor REV 4 BOARD — firmware V4.3 (2026-11-16) — NOT YET BENCH-TESTED
+# UPS Monitor REV 4 BOARD — firmware V4.4 (2026-11-28) — NOT YET BENCH-TESTED
 # ============================================================================
 # Derived from UPS-Monitor/ups-monitor.yaml V1.20 (the deployed Rev 1 firmware,
 # which is unchanged). Requirements: UPS-Monitor-Rev4/ups-monitor-rev4-design.md
@@ -72,6 +72,18 @@
 #   [F11] Every value inherited from the previous pack is listed with a TODO and
 #         the measurement that replaces it. No substitution value from V4.0 was
 #         changed. F01, F02 and F03 change behaviour; the rest add or annotate.
+#
+# What V4.4 changes against V4.3 (Rev 4.1-MODEM board, 2026-11-28; search
+# "REV 4.4" for every site). V4.4 targets the Rev 4.1-MODEM board. The Rev 4
+# board saved 2026-11-12 has DQ on D10 and needs V4.3. No substitution value,
+# interval, threshold, filter or UPS logic changed.
+#   [P1] 1-Wire DQ moved from GPIO10 (D10) to GPIO2 (D0), as Rev 4.1-MODEM
+#        routes it (TB2 pad 3).
+#   [P2] New binary_sensor "Modem 12V Present" on GPIO10 (D10): U4's output
+#        (+12V_MODEM) through R9 100k / R10 33k, net MODEM_12V_SENSE. Design
+#        doc section 4.8 and item 38.
+#   [P3] esphome.project.version "4.2" -> "4.4" (V4.3 did not bump it). The
+#        boot log names the new pins.
 #
 # What V4.3 changes against V4.2 (datasheet and docs validation of 2026-11-16;
 # search "REV 4.3 [C" for every site; report:
@@ -157,6 +169,8 @@
 #   GPIO6  (D4) — I2C SDA  → INA260 socket SDA
 #   GPIO7  (D5) — I2C SCL  → INA260 socket SCL
 #   GPIO10 (D10)— 1-Wire   → DS18B20 DQ (TB2, 3-pin JST-XH: 3V3 / DQ / GND)
+#   REV 4.4 [P1][P2]: on the Rev 4.1-MODEM board DQ is GPIO2 (D0), and
+#   GPIO10 (D10) is MODEM_12V_SENSE, the +12V_MODEM readback (R9/R10).
 #   GPIO3  (D1) — ALERT in → INA260 socket pin 5 (ALERT), via on-board R2 (10K)
 #                             pull-up to 3V3. CHANGED FROM GPIO20 on the breadboard.
 #                             GPIO3 is an RTC-domain pin (GPIO0-GPIO5), so it CAN wake
@@ -739,7 +753,7 @@ esphome:
   comment: ${device_description}
   project:
     name: "wkcollis1.ups-monitor-rev4"
-    version: "4.2"
+    version: "4.4"   # REV 4.4 [P3]: V4.3 left this at "4.2"
   on_boot:
     # ── Priority 900: REV 4 — GPIO5 / MODEM_OFF, decided on the wake cause ──
     # Runs before everything else in this file, including the NVS globals
@@ -1264,7 +1278,7 @@ esphome:
       then:
         - logger.log:
             level: INFO
-            format: "UPS Monitor Rev 4 V4.3 boot complete -- INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO10, PSU sense on GPIO4, modem shed on GPIO5 (hold through survival sleep), timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
+            format: "UPS Monitor Rev 4 V4.4 boot complete -- INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO2, modem 12V sense on GPIO10, PSU sense on GPIO4, modem shed on GPIO5 (hold through survival sleep), timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
 
 esp32:
   # REV 4.2 [O2]: variant, not board (ESPHome esp32 docs: board "is no longer
@@ -1459,10 +1473,18 @@ i2c_device:
 # terminal: pad 1 +3V3, pad 2 DQ, pad 3 GND, pad 4 PSU_SENSE (design doc 3, item 1;
 # meter it before connecting). R8 4.7k has a footprint but is DNP: the sensor in
 # service carries its own pull-up (item 27).
+# REV 4.4 [P1]: the lines above describe the Rev 4 board. On Rev 4.1-MODEM, DQ is
+# GPIO2 (XIAO D0), and TB2 is pad 1 +3V3, pad 2 GND, pad 3 DQ, pad 4 PSU_SENSE
+# (meter it before connecting). GPIO2 is a strapping pin. It does not select the
+# boot mode, but Espressif recommends pulling it up [S: ESP32-C3 datasheet v2.1,
+# Table 3-3 note 2]. The probe head's own 4.7 kOhm pull-up does that (owner,
+# 2026-11-28). R8 stays DNP, so with no probe fitted GPIO2 floats at reset.
 # ----------------------------------------------------------------------------
 one_wire:
   - platform: gpio
-    pin: GPIO10
+    pin:
+      number: GPIO2        # REV 4.4 [P1]: was GPIO10 through V4.3
+      ignore_strapping_warning: true   # see the REV 4.4 note above
 
 # ============================================================================
 # GLOBALS — persistent state for slope, outage capture, and health tracking
@@ -3171,6 +3193,32 @@ text_sensor:
 # BINARY SENSORS
 # ============================================================================
 binary_sensor:
+
+  # --------------------------------------------------------------------------
+  # REV 4.4 [P2]: Modem 12V Present, the readback of U4's output (+12V_MODEM).
+  # Rev 4.1-MODEM board: R9 100k from +12V_MODEM, R10 33k to GND, tap net
+  # MODEM_12V_SENSE to D10 (GPIO10). It reads U4's output itself. "MODEM_OFF
+  # Readback Fault" reads only the GPIO5 pad, and "Modem Shed Ineffective"
+  # infers the modem's load from the INA260 current. The modem carries this
+  # node's network, so HA sees an OFF only after the network is back; ON while
+  # "Modem Shed" is ON is the case HA can see live. Information only: nothing
+  # here drives GPIO5.
+  # Pin [D]: 2.73-3.24 V over U4's +-4 % (11.52-12.48 V), R9 1 %, R10 5 %
+  # assumed (no part number); 2.98 V at 12.00 V; 0 V with U4 off. ESP32-C3
+  # datasheet v2.1 Table 5-4 [S]: VIH min 0.75 x VDD (2.475 V at 3.3 V), max
+  # VDD + 0.3 V. Digital only: it shows that U4 is on, not how close it is to
+  # tolerance. No internal pull: the divider drives the pin (24.8 kOhm source,
+  # [D: 100k || 33k]).
+  # --------------------------------------------------------------------------
+  - platform: gpio
+    name: "Modem 12V Present"
+    id: modem_12v_present
+    device_class: power
+    pin:
+      number: GPIO10
+      mode: INPUT
+    filters:
+      - delayed_on_off: 2s   # the tap runs beside U4, a switcher: ignore glitches
 
   # --------------------------------------------------------------------------
   # On Battery — primary outage indicator (Dashboard panel ③)

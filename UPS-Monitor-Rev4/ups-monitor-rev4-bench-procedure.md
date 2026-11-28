@@ -1,6 +1,6 @@
 # UPS Monitor Rev 4: bench commissioning procedure
 
-**Firmware:** V4.3 (2026-11-16), ESPHome 2026.10.2. Written for V4.1 (commit 8cafe2e). V4.2
+**Firmware:** V4.4 (2026-11-28), ESPHome 2026.11.1. Written for V4.1 (commit 8cafe2e). V4.2
 changes no test, step or expected line here except the version in the boot line and in the HA
 device info, whose model field now reads `esp32-c3` [S: a diff of every non-comment line, V4.1
 to V4.2]. One handling change: OTA now needs the API encryption key, which the dashboard and CLI
@@ -13,7 +13,13 @@ added checks (address, I2C scan, ADC points, recharge records, OTA, restart, Wi-
 recovery) are in section 5 of `ups-monitor-rev4-v4.3-review.md`. Do its address check before
 the first `esphome logs` or OTA.
 
-**Requirements:** design doc revision 9, section 8. The findings (F01 to F19) are in
+V4.4 is for the Rev 4.1-MODEM board (design doc section 4.8). It moves DQ to GPIO2 and adds
+one entity, "Modem 12V Present", which reads U4's output on GPIO10. The boot line reads V4.4
+and names both pins. Nothing else outside the comments changed [S: a diff of every non-comment
+line, V4.3 to V4.4]. On that board TB2 pad 2 is GND and pad 3 is DQ, so this procedure's GND
+point is now pad 2. T1, T4 and T8 check the new entity.
+
+**Requirements:** design doc revision 10, sections 4.8 and 8. The findings (F01 to F19) are in
 `ups-monitor-rev4-v4.1-review.md`.
 
 **Evidence tags:**
@@ -63,7 +69,7 @@ the first `esphome logs` or OTA.
 | Survival blocker | 22 Ω ≥ 10 W across BUS and GND | 11.75 V ÷ 22 Ω = 0.53 A, 6.3 W [D]. It holds the battery current below −0.30 A, so survival sleep cannot start while you watch the latch. |
 | Bench Wi-Fi AP | Same SSID and password as production | The XB7's AP dies at every shed; the bench AP does not, so NET and HA keep working. |
 | USB–UART adapter | 3.3 V logic, RX and GND only, 115200 8N1 | Do **not** connect its VCC. It goes on XIAO D6 = GPIO21 = Rev 4 pad 7, reached at the socket tail on the back [D: design doc 4.7]. No net is routed there; meter it first. |
-| Scope, 2 channels | CH1 GPIO5 (MODEM_OFF), CH2 MODEM_EN | Ground at TB2 pad 3. |
+| Scope, 2 channels | CH1 GPIO5 (MODEM_OFF), CH2 MODEM_EN | Ground at TB2 pad 2 (pad 3 is DQ on Rev 4.1-MODEM). |
 | DMM | Divider calibration, U4 output | — |
 
 | Signal | Probe point |
@@ -72,18 +78,20 @@ the first `esphome logs` or OTA.
 | MODEM_EN | U4 pad 1 joint, on the back (design doc 4.4) |
 | U4 output | U4 pad 5 joint, on the back (open item 13) |
 | PSU_SENSE | TB2 pad 4 |
-| GND | TB2 pad 3 |
+| GND | TB2 pad 2 (Rev 4.1-MODEM; it was pad 3 on the 2026-11-12 board) |
+| MODEM_12V_SENSE | XIAO pad 11 (D10), socket tail on the back |
 | UART TX | XIAO pad 7 (D6, GPIO21), socket tail on the back |
 
 ---
 
 ## 2. Builds and flashing
 
-- **Build P** is `ups-monitor-rev4.yaml` V4.3 as committed. Its serial log is off
+- **Build P** is `ups-monitor-rev4.yaml` V4.4 as committed. Its serial log is off
   (`baud_rate: 0`).
 - **Build B** is Build P with the two bench-only edits in Appendix A: the logger on UART0 at
   115200, and a "BENCH INA260 Power-Down" button. It compiled clean on ESPHome 2026.10.2
-  (0 errors), from V4.1 on 2026-11-15 and from V4.2 and V4.3 on 2026-11-16. **Never ship it.**
+  (0 errors), from V4.1 on 2026-11-15 and from V4.2 and V4.3 on 2026-11-16, and on ESPHome
+  2026.11.1 from V4.4 on 2026-11-28. **Never ship it.**
 - **First flash.** Nothing ESPHome is on the XIAO yet, so the first flash must be over USB.
   Take the XIAO out of its socket, or leave BUS unpowered: the board feeds the XIAO's 3V3
   from U3, and USB would set the XIAO's own regulator against it [I]. Use OTA after that.
@@ -117,21 +125,23 @@ the first `esphome logs` or OTA.
 | ☐ | < 1 s | UART | `[I][ups.survival:…]: Boot wake cause = 0 (cold/reset)` |
 | ☐ | < 1 s | UART | `[I][deep_sleep:…]: Scheduling in 60000 ms` |
 | ☐ | < 1 s | UART | `[I][ups.watchdog:…]: INA usable (13.0… V) — normal/survival logic in control; run_duration watchdog disarmed` |
-| ☐ | < 1 s | UART | `[I][main:…]: UPS Monitor Rev 4 V4.3 boot complete -- INA260 @ 0x40 …` |
+| ☐ | < 1 s | UART | `[I][main:…]: UPS Monitor Rev 4 V4.4 boot complete -- INA260 @ 0x40 …` |
 | ☐ | Wi-Fi up | UART | `[I][ups.watchdog:…]: Normal operation confirmed by WiFi association — run_duration watchdog disarmed` |
 
 **Must not appear:** `INA UNUSABLE`, `SURVIVAL`, `MODEM SHED`, `Booted during outage`.
 
 ☐ 3. **U4 output.** DMM from U4 pad 5 to GND: ________ V. Pass: 11.52–12.48 V
 [S: design doc 1.4].
+- DMM from XIAO pad 11 (D10) to GND: ________ V. Pass: 2.73–3.24 V, about 0.248 × the U4
+  reading [D: design doc 4.8].
 
 ☐ 4. **Entities.** Check in HA:
 - after 10 s, Mains Present **ON**;
-- INA260 Healthy ON; INA260 Data Fresh ON; DS18B20 Healthy ON;
+- INA260 Healthy ON; INA260 Data Fresh ON; DS18B20 Healthy ON; Modem 12V Present ON;
 - MODEM_OFF Readback Fault OFF; Modem Shed OFF; Modem Shed Ineffective OFF.
 
 ☐ 5. **Read the divider.**
-- DMM at TB2 pad 4 to pad 3: V_DMM = ________ V.
+- DMM at TB2 pad 4 to pad 2: V_DMM = ________ V.
 - HA "PSU Sense Voltage", three readings 5 s apart: ______ / ______ / ______. Mean
   V_HA = ________ V.
 
@@ -274,11 +284,12 @@ never above 1 V.
 |---|---|---|---|
 | ☐ | about 10 s | NET | `[W][ups.shed:…]: MODEM SHED #… \| V=11.7… V <= 11.80 V on 10 valid reads, PSU sense 0.00 V \| latched until mains returns` |
 | ☐ | same | SCOPE | CH1 HIGH. CH2 ≤ 0.2 V (the Q1 saturation check, design doc 4.4): ________ V. The modem load goes off. |
-| ☐ | same | HA | Modem Shed ON; Modem Shed Count +1; MODEM_OFF Readback Fault OFF; Shed Path Stale Reads 0 |
+| ☐ | same | HA | Modem Shed ON; Modem Shed Count +1; MODEM_OFF Readback Fault OFF; Shed Path Stale Reads 0; Modem 12V Present OFF about 2 s later (U4's output is gone) |
 
 ☐ 6. **The ineffective-shed alarm.** Wait 60 s. HA Modem Shed Ineffective turns **ON**.
 - That is expected here: the 0.53 A blocker looks like a modem that did not turn off. This
   is F04's positive test.
+- Modem 12V Present stays **OFF**. It reads U4's output, so the blocker cannot fool it.
 - There is no `SURVIVAL SLEEP ENTRY`.
 
 ☐ 7. **The latch holds.** Supply A to 12.60 V. Expect CH1 to stay HIGH, and no
@@ -291,7 +302,7 @@ never above 1 V.
 | ☐ | When | Where | Expected line or state |
 |---|---|---|---|
 | ☐ | 10 polls | NET | `[W][ups.shed:…]: MODEM RESTORED \| mains present, PSU sense 13.6… V (debounced)` |
-| ☐ | same | HA | Modem Shed OFF; Modem Shed Ineffective OFF; Mains Present ON |
+| ☐ | same | HA | Modem Shed OFF; Modem Shed Ineffective OFF; Mains Present ON; Modem 12V Present ON |
 | ☐ | +60 s | NET | `[I][ups:…]: OUTAGE END #… \| … min \| … Ah \| … Wh \| Start V: … V \| Min V: … V \| Peak chrg: … A` |
 
 ☐ 9. **Optional: stale-read negative test (F02, Build B only).**
@@ -355,7 +366,7 @@ order:
 | 3 | `[I][ups.survival:…]: Wake #N \| V1=1…V \| PSU=0.00V (mains absent)`. N runs 0, 1, 2, … |
 | 4 | `[I][ups.survival:…]: V=1…V < 13.0V, mains absent — scheduling re-sleep (cycle N+1)` |
 | 5 | `[I][ups.survival:…]: Re-entering survival sleep \| INA260 powered down (~2 µA) \| timer-wake 120s` |
-| 6 | `[I][main:…]: UPS Monitor Rev 4 V4.3 boot complete -- …` |
+| 6 | `[I][main:…]: UPS Monitor Rev 4 V4.4 boot complete -- …` |
 | 7 | `[I][deep_sleep:…]: Beginning sleep`, then `[I][deep_sleep:…]: Sleeping for 120000000us` |
 
 Tick as each wake completes: Wake 1 ☐  2 ☐  3 ☐  4 ☐  5 ☐
@@ -379,7 +390,7 @@ inflates this.
 | ☐ | `[I][ups.survival:…]: SURVIVAL EXIT (mains on PSU sense) \| V1=…V V2=…V \| PSU 13.6…V / 13.6…V \| I=…A \| recovery — normal boot, modem released` |
 | ☐ | `[I][ups.recharge:…]: Recharge-step Ri not captured for this outage: …` |
 | ☐ | `[I][ups.watchdog:…]: INA usable (… V) — normal/survival logic in control; run_duration watchdog disarmed` |
-| ☐ | `[I][main:…]: UPS Monitor Rev 4 V4.3 boot complete -- …` |
+| ☐ | `[I][main:…]: UPS Monitor Rev 4 V4.4 boot complete -- …` |
 
 CH1 falls LOW at that wake.
 
@@ -529,7 +540,7 @@ below `mains_present_v`, so the firmware reads "absent" while Q2 still holds the
 | ☐ | ≤ 1 s | NET | `[I][ups.mains:…]: PSU sense 5.0… V < 7.0 V, no INA260 load step in the last 600 s (glitch, decay < step debounce, or decay > 600 s)` |
 | ☐ | about 20 s | NET | `[W][ups.shed:…]: MODEM SHED #… \| V=11.7… V <= 11.80 V on 10 valid reads, PSU sense 5.0… V \| latched until mains returns` |
 | ☐ | same | SCOPE | CH1 HIGH, but CH2 **stays high**: the modem stays on (Q2's override) |
-| ☐ | +60 s | HA | Modem Shed Ineffective **ON**; no `SURVIVAL SLEEP ENTRY`; MODEM_OFF Readback Fault OFF (the pad reads HIGH, as commanded) |
+| ☐ | +60 s | HA | Modem Shed Ineffective **ON**; no `SURVIVAL SLEEP ENTRY`; MODEM_OFF Readback Fault OFF (the pad reads HIGH, as commanded); Modem 12V Present ON (U4 still running) |
 
 ☐ 2. **Q2's release threshold.** Lower supply B in 0.1 V steps, holding each for 5 s, until
 CH2 falls (the modem turns off).
@@ -666,7 +677,7 @@ lead before AC returns (as T7 part B).
 ☐ 1. **Update the placeholders** in the YAML. Tag each new value [M], with the test it came
 from.
 
-| Substitution | V4.3 value | Measured | From test | New value |
+| Substitution | V4.4 value | Measured | From test | New value |
 |---|---|---|---|---|
 | `psu_divider_ratio` | 6.556 | | T1 | |
 | `mains_present_v` | 7.0 | V_Q2 = | T8, T2 | |
@@ -704,7 +715,8 @@ Signed: ____________________   Date: ____________
 ## Appendix A: Build B, the bench-only edits
 
 Apply these to a **copy** of `ups-monitor-rev4.yaml`. They compiled on ESPHome 2026.10.2 with
-0 errors and 0 warnings, applied to V4.1 (2026-11-15) and to V4.2 and V4.3 (2026-11-16). Never flash
+0 errors and 0 warnings, applied to V4.1 (2026-11-15) and to V4.2 and V4.3 (2026-11-16), and on
+ESPHome 2026.11.1 applied to V4.4 (2026-11-28). Never flash
 Build B into service.
 
 ```yaml
@@ -731,7 +743,7 @@ Add under `button:`, after the Restart button:
 
 ---
 
-## Appendix B: log line reference (V4.3)
+## Appendix B: log line reference (V4.4)
 
 These are the firmware's own lines, with the substitutions resolved. `…` is a value.
 "Seen" says where a line can be observed: UART, NET, or both.
@@ -742,7 +754,7 @@ These are the firmware's own lines, with the substitutions resolved. `…` is a 
 | I | ups.watchdog | `INA usable (… V) — normal/survival logic in control; run_duration watchdog disarmed` | UART | T1, T5, T10 |
 | W | ups.watchdog | `INA UNUSABLE (raw=0x… V=…) — awaiting WiFi; run_duration will sleep the device if no AP confirms …` | UART | fault only |
 | I | ups.watchdog | `Normal operation confirmed by WiFi association — run_duration watchdog disarmed` | UART | T1 |
-| I | main | `UPS Monitor Rev 4 V4.3 boot complete -- INA260 @ 0x40 …` | UART | every boot |
+| I | main | `UPS Monitor Rev 4 V4.4 boot complete -- INA260 @ 0x40 …` | UART | every boot |
 | W | ups | `Booted during outage -- counters PRESERVED from NVS (… Ah), tracking re-anchored` | UART, NET | T3, T9, T10 |
 | W | ups | `on_press suppressed — already in an outage (start=…); counters preserved` | UART, NET | T3, T9 |
 | I | ups.mains | `PSU sense … V < 7.0 V, … s after the INA260 load step (HDR decay, open item 6)` | NET | T2, T6 |
