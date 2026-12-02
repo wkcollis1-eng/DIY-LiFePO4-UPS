@@ -17,6 +17,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [2026-12-02] — 2026-12-02
+
+### Changed
+- **Repository layout: one folder per monitor board.** `UPS-Monitor/` held the files of three boards: THT Rev 1, the Boost Rev 1 board, and the firmware that now runs on Rev 3. It is split with `git mv`, so each file keeps its history:
+  - `UPS-Monitor-THT.kicad_pcb` and `UPS-Monitor-THT-Rev_1.zip` → `UPS-Monitor-THT-Rev1/pcb/`; the six `UPS-Monitor-THT*.png` renders → `UPS-Monitor-THT-Rev1/`
+  - `ups-monitor.yaml` (V1.20, deployed) and `UPS_SurvivalSleep_Design_Summary_v12.md` → `UPS-Monitor-Rev3/`. Firmware lives with the board it runs on, and V1.20 runs on Rev 3. Both files are byte-unchanged
+  - `boost-subsystem-design.md` and `ups-monitor-boost.yaml` → `UPS-Monitor-Boost-Rev1/`
+  - the INA260, ESP32-C3 and D24V7F3 PDFs → `docs/datasheets/`
+  - 42 references on 40 lines in 17 files now point to the new paths [M, per-site edit counts]. Plain-text paths in dated records keep the old path, because they record what the file was called at the time. Those records are the earlier entries in this file, the reports, the 09-15 data README and the Rev 4 reviews. The three comments in `ups-monitor-rev4.yaml` also keep it, so the firmware stays byte-unchanged
+
 ## [2026-11-16] — 2026-11-16
 
 ### Changed

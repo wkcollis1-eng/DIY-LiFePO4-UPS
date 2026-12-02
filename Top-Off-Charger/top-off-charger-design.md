@@ -52,7 +52,7 @@ The P20's full charge reaches the capacity the 13.3 V float never uses. The hold
 | RQ-4 | Nothing restarts after a reboot or an AC loss | — | §1 |
 | RQ-5 | Every conductor the battery can feed is fused at the battery end, with an interrupt rating ≥ the battery's prospective fault current | — | §6 |
 | RQ-6 | Battery polarity at the F2 tabs is set **by procedure**: colour-matched QDs, checked before each push-on, with AC off | — | §6.3. Rev 0.2 claimed "reversal impossible" through a keyed connector. That held only for a permanent pigtail, and this pack's tabs are remade every session |
-| RQ-7 | The pack is never charged on the UPS bus | Removed from the UPS for every session | Owner, 2026-09-21. XB7 validated envelope 11.71–13.11 V [[boost-subsystem-design.md](../UPS-Monitor/boost-subsystem-design.md) R5] |
+| RQ-7 | The pack is never charged on the UPS bus | Removed from the UPS for every session | Owner, 2026-09-21. XB7 validated envelope 11.71–13.11 V [[boost-subsystem-design.md](../UPS-Monitor-Boost-Rev1/boost-subsystem-design.md) R5] |
 | RQ-8 | *Withdrawn in rev 0.3* (bank return on the busbar; bank deferred, §2) | — | — |
 | RQ-9 | No charging at or below freezing | Charge only above 32 °F. **Met by siting:** the P20 and this charger are used indoors, in conditioned space. No sensor, no firmware check | Owner, 2026-09-21 (Cyclenbatt label) and 2026-09-22 (siting; rev 0.5 dropped the DS18B20) |
 | RQ-10 | Charge voltage within the pack's rating | 14.4–14.6 V | Owner, 2026-09-21, Cyclenbatt label |
@@ -650,7 +650,7 @@ This is a new, small configuration, **not** `battery-bank-monitor.yaml`. It is g
 
 ### 10.1 Every session
 
-1. **Move the XB7 to house power** (rev 0.10, §10.2), then **remove the pack from the UPS by OP-1**: battery last-off, first-on; EN jumpered low across any battery connection [[boost-subsystem-design.md](../UPS-Monitor/boost-subsystem-design.md) §9]. From this point the host has no backup.
+1. **Move the XB7 to house power** (rev 0.10, §10.2), then **remove the pack from the UPS by OP-1**: battery last-off, first-on; EN jumpered low across any battery connection [[boost-subsystem-design.md](../UPS-Monitor-Boost-Rev1/boost-subsystem-design.md) §9]. From this point the host has no backup.
 2. **Charge it to full on the P20** (§4.3): LiFePO4 mode, **5 A** (RQ-1). The P20 does not turn off: when it reaches trickle, disconnect it.
 3. Countdown timer **OFF** (AC dead).
 4. **Polarity check, then connect:** read the pack's + and − markings, then push the **black** QD onto **−** and the **red** (fused) QD onto **+**. Re-read both before step 5 (RQ-6).
@@ -660,7 +660,7 @@ This is a new, small configuration, **not** `battery-bank-monitor.yaml`. It is g
 
 ### 10.2 Returning the pack to the UPS (RQ-7)
 
-- **Bleed on the host (rev 0.10, the owner's method, 2026-10-16; closes O8).** A freshly topped pack rests above the 13.3 V float [I], and the XB7 sits directly on the bus, with a validated envelope of 11.71–13.11 V at its terminals [[boost-subsystem-design.md](../UPS-Monitor/boost-subsystem-design.md) R5]. The N100 sits behind the boost, which regulates its 18 V whatever the pack voltage. So the pack goes back in with the XB7 **off the bus**, and the N100 bleeds it:
+- **Bleed on the host (rev 0.10, the owner's method, 2026-10-16; closes O8).** A freshly topped pack rests above the 13.3 V float [I], and the XB7 sits directly on the bus, with a validated envelope of 11.71–13.11 V at its terminals [[boost-subsystem-design.md](../UPS-Monitor-Boost-Rev1/boost-subsystem-design.md) R5]. The N100 sits behind the boost, which regulates its 18 V whatever the pack voltage. So the pack goes back in with the XB7 **off the bus**, and the N100 bleeds it:
   1. **The XB7 runs on house power** from §10.1 step 1 until step 4 below, so the internet and the LAN stay up, and HA watches the bus through the UPS monitor throughout (owner).
   2. **During the hold, record the float.** With the pack out, the UPS bus is the HDR-60-12 alone, and the UPS INA260 logs it. Call that V_float.
   3. **Reinstall by OP-1, AC on.** Releasing EN soft-starts the N100 on the pack. With the XB7 off the bus, the soft-start's battery share stays inside the 10 A BMS rating: about 8–9 A on battery alone, against 10–11 A with the XB7's 1.2 A [D, boost-subsystem-design.md §7's estimates]. The HDR-60 cannot help until the bus sags below V_float, because the pack rests above it.
@@ -859,7 +859,7 @@ S1–S7 ran on the second, new pack (§11.1). **S8–S17 are the first sessions 
 - Pololu product pages #2814 and #2815 (Big MOSFET Slide Switch with Reverse Voltage Protection, MP / HP: comparison table, ON-pin behaviour, prices), and the [Big MOSFET Slide Switch schematic](https://www.pololu.com/file/0J1071/big-mosfet-slide-switch-schematic-diagram.pdf) (©2015: ON → R4 10 kΩ → Q3 base, R5 10 kΩ base-emitter; MP D2 = 16.2 V) and #5382 (ideal diode, LM74700-Q1; VIN / VOUT / GND pads), read 2026-09-21.
 - Adafruit #5832 product page (INA228 breakout: 15 mΩ shunt, up to 10 A, VBUS jumper, 3.5 mm terminal block), read 2026-09-21.
 - esphome.io `api` and `wifi` component pages: `reboot_timeout`, read 2026-09-21.
-- Espressif ESP32-C3 Series Datasheet ([copy in this repo](../UPS-Monitor/esp32-c3_datasheet.pdf)), pp.20–21: IO MUX reset states and power-up glitch table; §3.3.2 p.19: the internal temperature sensor (why it is not used).
+- Espressif ESP32-C3 Series Datasheet ([copy in this repo](../docs/datasheets/esp32-c3_datasheet.pdf)), pp.20–21: IO MUX reset states and power-up glitch table; §3.3.2 p.19: the internal temperature sensor (why it is not used).
 - TI INA228 datasheet SLYS021A (January 2021, revised May 2022): p.5 (§6.5: VBUS pin input impedance 0.8 / 1 / 1.2 MΩ in active mode; shunt offset ±0.3 µV typical, ±1 µV maximum; read 2026-11-03, rev 0.18), p.6 (temperature sensor accuracy), pp.23–24 (conversion times, averaging counts).
 - ESPHome 2026.8.2 source, `components/ina2xx_base/` (`__init__.py`, `ina2xx_base.cpp`): conversion mode, defaults, `charge:`, `reset_energy_counters()`. Read locally; the add-on's version governs (O4).
 - ESPHome 2026.9.1 source (the PyPI wheel, read 2026-10-16, rev 0.9): `components/ina2xx_base/` (read sequencing across loop passes, the publish-0-on-failure path, the end-of-cycle warning flag, `charge:` in Ah), `components/ina2xx_i2c/`, `components/globals/globals_component.h` (restoring globals store on a 1 s poll), `components/preferences/` (60 s default flush; `IntervalSyncer` calls `global_preferences->sync()`), `components/esp32/gpio.py` (`drive_strength` 5/10/20/40 mA, default 20), `components/ota/__init__.py` (`on_begin`), `config_validation.py` (`update_interval: never`), `core/application.h` (16 ms default loop interval).
@@ -872,7 +872,7 @@ S1–S7 ran on the second, new pack (§11.1). **S8–S17 are the first sessions 
 - [Seeed XIAO ESP32C3 wiki](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/): pin map (D1 GPIO3, D2 GPIO4, D4/D5 GPIO6/7, D7 GPIO20) and the strapping pins, read 2026-10-03. Rev 0.13, re-read 2026-10-30: the pin map's only LED is "Light | VCC_3V3 | CHG-LED", and "there is no LED_BUILTIN available for the XIAO ESP32C3".
 - [LCSC C125082](https://lcsc.com/product-detail/Light-Emitting-Diodes-LED_green_C125082.html) (Lite-On LTL-4231N: 3 mm, green, 2.1 V), read 2026-10-03 and cited as [listing]. Lite-On's own datasheet, DS-20-92-0246, could not be retrieved: the maker's site rejected the request and Mouser timed out. So the "long leg = anode" in §5.5 is convention [I], and a DMM diode test settles it.
 - IPC-2221 external-conductor current formula, I = 0.048 · ΔT^0.44 · A^0.725 (A in mil²), as widely published. The standard itself was not read (§6.4).
-- This repo: [09-15 survival-test README](../data/2026-09-15_full_discharge_survival_test/README.md), [component-selection.md](../docs/component-selection.md), [boost-subsystem-design.md](../UPS-Monitor/boost-subsystem-design.md), [bom.md](../docs/bom.md), [wiring.md](../docs/wiring.md), [supplemental-analysis.md](../docs/supplemental-analysis.md).
+- This repo: [09-15 survival-test README](../data/2026-09-15_full_discharge_survival_test/README.md), [component-selection.md](../docs/component-selection.md), [boost-subsystem-design.md](../UPS-Monitor-Boost-Rev1/boost-subsystem-design.md), [bom.md](../docs/bom.md), [wiring.md](../docs/wiring.md), [supplemental-analysis.md](../docs/supplemental-analysis.md).
 - **Rev 0.13 source reads:** ESPHome 2026.10.1, the add-on's version: `globals_component.h`, `esp32/preferences.cpp`, `core/time.h`, `time/real_time_clock.h`, `text_sensor`, `debug`, `wifi_signal` and `internal_temperature`. Home Assistant 2026.10.4: `esphome/sensor.py` and `util/dt.py`, for the timestamp text sensor.
 - `Lifepo4-Battery-Banks`: [bank-monitor wiring summary v1.10][ws] (board connectors, first-flash rule, DS18B20 module), `INA228 Monitor/battery-bank-monitor.yaml`, and rev 0.2 of this document (commit `680caed`).
 

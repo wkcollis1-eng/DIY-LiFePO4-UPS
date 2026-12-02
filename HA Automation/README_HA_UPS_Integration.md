@@ -1,7 +1,7 @@
 # Home Assistant UPS Integration
 ## The `ups_*_v3` shutdown chain
 
-**Current as of:** 2026-10-16. Firmware [`ups-monitor.yaml`](../UPS-Monitor/ups-monitor.yaml) V1.20. Automations as published in [home-assistant-config `automations.yaml`](https://github.com/wkcollis1-eng/home-assistant-config/blob/9d047f8b18e00fd706fe7374b6f372e5915f28ce/automations.yaml) at commit `9d047f8`.
+**Current as of:** 2026-10-16. Firmware [`ups-monitor.yaml`](../UPS-Monitor-Rev3/ups-monitor.yaml) V1.20. Automations as published in [home-assistant-config `automations.yaml`](https://github.com/wkcollis1-eng/home-assistant-config/blob/9d047f8b18e00fd706fe7374b6f372e5915f28ce/automations.yaml) at commit `9d047f8`.
 
 **Replaces:** the March 2026 version of this document. That version covered the Shelly Plus Uni ADC, a Home Assistant filter sensor and three voltage-threshold automations (`ups_*_v2`). It is kept in the git history at [`cc00ab4`](https://github.com/wkcollis1-eng/DIY-LiFePO4-UPS/blob/cc00ab466fa47154abf10b86ce3630a56225f509/HA%20Automation/README_HA_UPS_Integration.md).
 
@@ -46,7 +46,7 @@ Home Assistant runs on the host it shuts down. After `hassio.host_shutdown`, not
 | `sensor.ups_monitor_total_outages` | outage counter, kept in flash | — | 1, 5 |
 | `sensor.ups_monitor_last_outage_*`, `sensor.ups_monitor_last_recharge_peak_current` | the last outage's duration, Ah, Wh, capacity used, start and minimum voltage, and peak recharge current, published when `on_battery` clears | — | 5 |
 
-Every threshold and debounce time in the table is a V1.20 substitution or filter [S, [`ups-monitor.yaml`](../UPS-Monitor/ups-monitor.yaml)]. Current is negative when the pack is discharging.
+Every threshold and debounce time in the table is a V1.20 substitution or filter [S, [`ups-monitor.yaml`](../UPS-Monitor-Rev3/ups-monitor.yaml)]. Current is negative when the pack is discharging.
 
 The slope is an EMA that updates every 60 s, so the 180 s hold spans three updates [S, `ups-monitor.yaml` V1.20 `cliff_imminent` comment].
 

@@ -32,7 +32,7 @@ Figures in this README carry the repository's provenance tags: **[M]** measured,
 - ✅ Use appropriate **fusing** on battery connections
 - ✅ Never charge LiFePO4 below **0°C (32°F)**
 - ✅ Keep a **Class B or ABC fire extinguisher** accessible
-- ✅ Follow the boost's energization order, OP-1 in [boost-subsystem-design.md](UPS-Monitor/boost-subsystem-design.md): *battery last-off, first-on; host barrel jack last-on, first-off*. This keeps the host off every connect transient.
+- ✅ Follow the boost's energization order, OP-1 in [boost-subsystem-design.md](UPS-Monitor-Boost-Rev1/boost-subsystem-design.md): *battery last-off, first-on; host barrel jack last-on, first-off*. This keeps the host off every connect transient.
 - ✅ Review [docs/safety.md](docs/safety.md) before building
 
 **Disclaimer:** Information provided for educational purposes only. Build at your own risk.
@@ -65,7 +65,7 @@ The boost takes its input from the BP-65 load output, and its EN pin is not yet 
 
 Outages that reach LVD do recover, because the BP-65 collapses the rail. On 2026-09-15 the host booted with no button press after AC was restored [M]. The 09-15 report's Open Item 1 records why one operator-timed restoration does not fully establish the BIOS behaviour.
 
-The fix is designed and not built: an EN shed from the monitor through an N-FET, latched low for the rest of the outage and released only on confirmed AC return. In [BOOST-DS-r1](UPS-Monitor/boost-subsystem-design.md) this is design rule DR-1 and procedure OP-2.
+The fix is designed and not built: an EN shed from the monitor through an N-FET, latched low for the rest of the outage and released only on confirmed AC return. In [BOOST-DS-r1](UPS-Monitor-Boost-Rev1/boost-subsystem-design.md) this is design rule DR-1 and procedure OP-2.
 
 ---
 
@@ -116,7 +116,7 @@ When AC is present, the PSU holds the bus at float and the pack sits at equilibr
 
 ## Operating Modes and Protection Ladder
 
-Thresholds are the V1.20 firmware's substitutions [S, [`ups-monitor.yaml`](UPS-Monitor/ups-monitor.yaml)]. The Home Assistant side is the `ups_*_v3` automation chain in [home-assistant-config](https://github.com/wkcollis1-eng/home-assistant-config).
+Thresholds are the V1.20 firmware's substitutions [S, [`ups-monitor.yaml`](UPS-Monitor-Rev3/ups-monitor.yaml)]. The Home Assistant side is the `ups_*_v3` automation chain in [home-assistant-config](https://github.com/wkcollis1-eng/home-assistant-config).
 
 1. **AC present.** The PSU holds the bus at float through the ideal diode, and the pack sits at about 0 A. The 13.3 V ceiling keeps the bus inside what the loads tolerate, at the cost of holding the pack near 65 % SOC [S, 05-06 report §4.3]. That is why the [top-off charger](#planned-top-off-charger) is planned.
 2. **AC fails.** The ideal diode blocks and the pack carries the loads with no interruption. `on_battery` sets when the bus falls below 13.15 V.
@@ -144,17 +144,17 @@ Thresholds are the V1.20 firmware's substitutions [S, [`ups-monitor.yaml`](UPS-M
 
 ### Hardware: UPS-Monitor-THT Rev 1
 
-![UPS-Monitor-THT Rev 1](UPS-Monitor/UPS-Monitor-THT_View%20Top.png)
+![UPS-Monitor-THT Rev 1](UPS-Monitor-THT-Rev1/UPS-Monitor-THT_View%20Top.png)
 
 - KiCad 10, 2-layer, 44 × 77 mm, drawn for OSH Park [S, `ups-monitor.yaml` header]. It replaced the SBB400 breadboard build.
 - The Adafruit INA260 (#4226) breakout sits in socket U2. The metered current never touches PCB copper. The board's own supply runs from TB1 through F1 (1 A slow-blow) to a Pololu D24V7F3 3.3 V regulator.
 - DS18B20 battery probe on TB2. I²C on GPIO6/GPIO7, 1-Wire on GPIO10.
-- Files: [`UPS-Monitor-THT.kicad_pcb`](UPS-Monitor/UPS-Monitor-THT.kicad_pcb), Gerbers in [`UPS-Monitor-THT-Rev_1.zip`](UPS-Monitor/UPS-Monitor-THT-Rev_1.zip), and renders in [`UPS-Monitor/`](UPS-Monitor/).
+- Files: [`UPS-Monitor-THT.kicad_pcb`](UPS-Monitor-THT-Rev1/pcb/UPS-Monitor-THT.kicad_pcb), Gerbers in [`UPS-Monitor-THT-Rev_1.zip`](UPS-Monitor-THT-Rev1/pcb/UPS-Monitor-THT-Rev_1.zip), and renders in [`UPS-Monitor-THT-Rev1/`](UPS-Monitor-THT-Rev1/).
 - The U2 footprint also accepts an INA228 breakout. The firmware is INA260-specific, and an INA228 remaps socket pin 5, so do not substitute one without re-validating.
 
 ### Firmware: `ups-monitor.yaml` V1.20
 
-[`UPS-Monitor/ups-monitor.yaml`](UPS-Monitor/ups-monitor.yaml) is the deployed build, byte-identical to the file on the HA host. Credentials resolve through `!secret`; no `secrets.yaml` is in this repository. Every revision is recorded in its header changelog.
+[`UPS-Monitor-Rev3/ups-monitor.yaml`](UPS-Monitor-Rev3/ups-monitor.yaml) is the deployed build, byte-identical to the file on the HA host. Credentials resolve through `!secret`; no `secrets.yaml` is in this repository. Every revision is recorded in its header changelog.
 
 What the firmware does:
 - coulomb-counts Ah and Wh per outage and over the pack's life;
@@ -171,7 +171,7 @@ V1.20 (2026-09-16) changes:
 - outage duration now stops at AC return;
 - hysteresis on the fully-charged detector.
 
-The survival-sleep design is documented in [`UPS_SurvivalSleep_Design_Summary_v12.md`](UPS-Monitor/UPS_SurvivalSleep_Design_Summary_v12.md). That document tracks the firmware through V1.14, and its currency note lists what changed after.
+The survival-sleep design is documented in [`UPS_SurvivalSleep_Design_Summary_v12.md`](UPS-Monitor-Rev3/UPS_SurvivalSleep_Design_Summary_v12.md). That document tracks the firmware through V1.14, and its currency note lists what changed after.
 
 > [!NOTE]
 > **Known issue: the `INA260 Alert` entity cannot fire.** The Rev 1 PCB routes the INA260's ALERT (socket pin 5, R2 pull-up) to XIAO D3 = GPIO5. The firmware, and its header pin map, read GPIO3 (D1), which is unconnected [M, KiCad pad positions; owner-confirmed 2026-10-01]. Nothing depends on it: the firmware arms no alert condition and no automation reads the entity. A one-pin fix is written and held until it can be bench-tested.
@@ -254,9 +254,9 @@ The 13.3 V float never takes the cells to balancing voltage. The plan is to take
 | [reports/UPS_Report_2026-09-15_Full_Discharge_Survival_Test.md](reports/UPS_Report_2026-09-15_Full_Discharge_Survival_Test.md) | Full discharge to LVD, first survival sleep, recharge, capacity shortfall (r3) |
 | [data/2026-09-15_full_discharge_survival_test/](data/2026-09-15_full_discharge_survival_test/README.md) | Raw series, logs, capture scripts and reproduction guide for that report |
 | [reports/UPS_Report_2026-08-31_Boost_Integration.md](reports/UPS_Report_2026-08-31_Boost_Integration.md) | Boost integration: float and trip-margin effects, outage load, unattended-recovery gap |
-| [boost-subsystem-design.md](UPS-Monitor/boost-subsystem-design.md) | BOOST-DS-r1: 18 V boost design, failure analysis, rules DR-1 and OP-1–OP-4, scope gate |
-| [UPS-Monitor/ups-monitor.yaml](UPS-Monitor/ups-monitor.yaml) | Monitor firmware V1.20 (header holds the pin map and full changelog) |
-| [UPS-Monitor/UPS_SurvivalSleep_Design_Summary_v12.md](UPS-Monitor/UPS_SurvivalSleep_Design_Summary_v12.md) | Survival-sleep engineering basis (tracks firmware through V1.14) |
+| [boost-subsystem-design.md](UPS-Monitor-Boost-Rev1/boost-subsystem-design.md) | BOOST-DS-r1: 18 V boost design, failure analysis, rules DR-1 and OP-1–OP-4, scope gate |
+| [UPS-Monitor-Rev3/ups-monitor.yaml](UPS-Monitor-Rev3/ups-monitor.yaml) | Monitor firmware V1.20 (header holds the pin map and full changelog) |
+| [UPS-Monitor-Rev3/UPS_SurvivalSleep_Design_Summary_v12.md](UPS-Monitor-Rev3/UPS_SurvivalSleep_Design_Summary_v12.md) | Survival-sleep engineering basis (tracks firmware through V1.14) |
 | [HA Automation/README_HA_UPS_Integration.md](HA%20Automation/README_HA_UPS_Integration.md) | Home Assistant side: the entities, the five `ups_*_v3` automations and their guards, and what the test record shows about them |
 | [Top-Off-Charger/top-off-charger-design.md](Top-Off-Charger/top-off-charger-design.md) | Top-off charger design, rev 0.13 (built; commissioning) |
 | [CHANGELOG.md](CHANGELOG.md) | Repository changelog |
@@ -294,10 +294,10 @@ The 13.3 V float never takes the cells to balancing voltage. The plan is to take
 - [Mean Well HDR-60-12 — Datasheet](https://www.meanwell.com/Upload/PDF/HDR-60/HDR-60-SPEC.PDF)
 - [Victron Smart BatteryProtect BP-65 — Datasheet](https://www.victronenergy.com/upload/documents/Datasheet-Smart-Battery-Protect-65-A--100-A--220-A-EN.pdf)
 - [Victron Smart BatteryProtect — Manual](https://www.victronenergy.com/upload/documents/Smart_BatteryProtect_12V_24V/114439-Smart_BatteryProtect-pdf-en.pdf)
-- [Adafruit INA260 — Guide](https://learn.adafruit.com/adafruit-ina260-current-voltage-power-sensor-breakout) · [local PDF](UPS-Monitor/adafruit-ina260-current-voltage-power-sensor-breakout.pdf)
+- [Adafruit INA260 — Guide](https://learn.adafruit.com/adafruit-ina260-current-voltage-power-sensor-breakout) · [local PDF](docs/datasheets/adafruit-ina260-current-voltage-power-sensor-breakout.pdf)
 - [TI INA260 — Datasheet](https://www.ti.com/product/INA260)
-- [Seeed Studio XIAO ESP32-C3 — Getting Started](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/) · [ESP32-C3 datasheet (local)](UPS-Monitor/esp32-c3_datasheet.pdf)
-- [Pololu D24V7F3 — Datasheet (local)](UPS-Monitor/pololu_D24V7F3_datasheet.pdf)
+- [Seeed Studio XIAO ESP32-C3 — Getting Started](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/) · [ESP32-C3 datasheet (local)](docs/datasheets/esp32-c3_datasheet.pdf)
+- [Pololu D24V7F3 — Datasheet (local)](docs/datasheets/pololu_D24V7F3_datasheet.pdf)
 
 ---
 

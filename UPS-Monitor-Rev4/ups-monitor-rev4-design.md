@@ -762,7 +762,7 @@ to GND. PSU_ADC goes to XIAO pad 3 (D2 = GPIO4, ADC1).
 - **If the PSU_SENSE wire comes off:** R5 holds Q2 off (no override) and the ADC reads 0 V.
 - **Load on the PSU:** about 0.23 mA for both dividers together [D: 13.6/122k + 13.6/118k].
 - **Not a wake source.** 2.07 V is under the ESP32-C3's minimum input-high level,
-  0.75 x 3.3 = 2.475 V [S: `../UPS-Monitor/esp32-c3_datasheet.pdf` v1.2, Table 14; D].
+  0.75 x 3.3 = 2.475 V [S: `../docs/datasheets/esp32-c3_datasheet.pdf` v1.2, Table 14; D].
   - So PSU_ADC cannot wake the chip from deep sleep as a digital input.
   - It does not need to: Q2 restores the modem in hardware when mains returns (section 4.4).
 
@@ -1847,8 +1847,8 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 - [Adafruit INA260 breakout, downloads](https://learn.adafruit.com/adafruit-ina260-current-voltage-power-sensor-breakout/downloads), read 2026-11-10: fabrication print.
 - NEC 240.4(D)(2), from secondary sources only, read 2026-11-10: [Mike Holt forum](https://forums.mikeholt.com/threads/10-amp-breaker-on-16-wire-is-it-legal.2567028) and [IAEI Magazine](https://iaeimagazine.org/electrical-fundamentals/the-evolution-of-the-10-ampere-branch-circuit/). The code text was not read.
 - Peer review of revision 2 (2026-11-08, local time; not published): findings C1, C2, S1 to S6 and the minor items carried into revision 3.
-- ESP32-C3 datasheet v1.2, in the repository: [`esp32-c3_datasheet.pdf`](../UPS-Monitor/esp32-c3_datasheet.pdf), Table 14 (input-high level).
-- XB7: [`docs/specifications.md`](../docs/specifications.md), [`docs/wiring.md`](../docs/wiring.md), [`docs/voltage-drop-analysis.md`](../docs/voltage-drop-analysis.md); reports [05-06](../reports/UPS_Report_2026-05-06.md), [08-31](../reports/UPS_Report_2026-08-31_Boost_Integration.md) and [09-15](../reports/UPS_Report_2026-09-15_Full_Discharge_Survival_Test.md); [survival-sleep design v12](../UPS-Monitor/UPS_SurvivalSleep_Design_Summary_v12.md).
+- ESP32-C3 datasheet v1.2, in the repository: [`esp32-c3_datasheet.pdf`](../docs/datasheets/esp32-c3_datasheet.pdf), Table 14 (input-high level).
+- XB7: [`docs/specifications.md`](../docs/specifications.md), [`docs/wiring.md`](../docs/wiring.md), [`docs/voltage-drop-analysis.md`](../docs/voltage-drop-analysis.md); reports [05-06](../reports/UPS_Report_2026-05-06.md), [08-31](../reports/UPS_Report_2026-08-31_Boost_Integration.md) and [09-15](../reports/UPS_Report_2026-09-15_Full_Discharge_Survival_Test.md); [survival-sleep design v12](../UPS-Monitor-Rev3/UPS_SurvivalSleep_Design_Summary_v12.md).
 - PSU and battery history: [`docs/component-selection.md`](../docs/component-selection.md), [`docs/bom.md`](../docs/bom.md), [README](../README.md), [Top-Off design](../Top-Off-Charger/top-off-charger-design.md) §4.1, §9 to §11.
 - [Stackpole RNF/RNMF datasheet](https://www.seielect.com/catalog/SEI-RNF_RNMF.pdf), rev 3/30/2023: pp. 1, 2, 7.
 - [element14: K104K10X7RF53L2](https://nz.element14.com/vishay/k104k10x7rf53l2/cap-0-1-f-50v-10-x7r/dp/2860096): body height.
@@ -1859,8 +1859,8 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 - Digi-Key listings, read 2026-11-10: [Phoenix Contact 5442769](https://www.digikey.at/en/products/detail/phoenix-contact/5442769/4390288) (3 positions, 3.81 mm) and [5442756](https://www.digikey.com.au/en/products/detail/phoenix-contact/5442756/4390287) (2 positions, 3.81 mm). The 3-pole part's Phoenix sheet is listed above and the 2-pole part's below. The 2-pole part is no longer on the board from 2026-11-11.
 - TE Connectivity 282834-2 (PSU_SENSE from 2026-11-11) and 282834-3 (TB2): no TE datasheet was read for this document. Only a 3D model of 282834-2 is in the board folder (item 30). From 2026-11-12 TB2 is on KiCad's 282834-4 footprint, with Value VN04A1500000G: no datasheet was read for that part either, and its 3D models are linked by library paths [M] (item 30).
 - Supplied by the owner 2026-11-10, held in the board folder, not in this repository: Phoenix Contact, "PCB terminal block - BC-381X9- 2 GN - 5442756", catalogue print dated 11/10/2014, 2 pages; CnC Tech, "UL 1569 Hook-Up Wire", P/N 1569-XX-1-0500-0XX-1-TS, 2 pages; Littelfuse, "MINI Series Blade Fuses, Rated 32V" datasheet, revised 2024-09-27, 3 pages.
-- Deployed firmware header: [`ups-monitor.yaml`](../UPS-Monitor/ups-monitor.yaml).
-- Deployed board: [`UPS-Monitor-THT.kicad_pcb`](../UPS-Monitor/UPS-Monitor-THT.kicad_pcb).
+- Deployed firmware header: [`ups-monitor.yaml`](../UPS-Monitor-Rev3/ups-monitor.yaml).
+- Deployed board: [`UPS-Monitor-THT.kicad_pcb`](../UPS-Monitor-THT-Rev1/pcb/UPS-Monitor-THT.kicad_pcb).
 - Pending item on Rev 1's ALERT routing: [CHANGELOG.md](../CHANGELOG.md).
 - ESP32-C3 Series Datasheet v2.1 (Espressif), held locally, not in this repository: Table 3-3, note 2 (GPIO2 strapping); Table 5-4 (VIH, VOL, maximum input level); Table 5-10 (latch-up). Read 2026-11-28 for section 4.8 and items 39 and 40.
 - EVVO DS18B20Axx datasheet, p. 20 (VIL). Held by the owner, not in this repository; not confirmed to cover the probe in service (item 40).
