@@ -46,6 +46,7 @@ Figures in this README carry the repository's provenance tags: **[M]** measured,
 | Area | State |
 | :--- | :--- |
 | Service | In service. Carries the XB7, and since 2026-08-29 the N100DC host |
+| Plan | Split into two UPS systems (owner, 2026-12-02): a 12 V system for the XB7, monitored by a Rev 4 board, and a system with an 18 V output for the ASRock N100DC host. The rest of this table describes the one UPS in service, which carries both |
 | Protection ladder | Run end-to-end to the hardware LVD for the first time on 2026-09-15, including survival sleep; recovered with no intervention [M] |
 | Capacity | **Well below its May 2026 value, by more than the test conditions can explain; cause not yet identified** (below) |
 | Unattended recovery | Guaranteed only for outages that reach LVD, until the boost EN shed is fitted (below) |
@@ -151,7 +152,7 @@ The monitor in service is **UPS-Monitor Rev 3**. It replaced THT Rev 1 between 2
 | UPS-Monitor Rev 3 | [`UPS-Monitor-Rev3/`](UPS-Monitor-Rev3/) | In service, running firmware V1.20 |
 | UPS-Monitor-THT Rev 1 | [`UPS-Monitor-THT-Rev1/`](UPS-Monitor-THT-Rev1/) | The previous board, in service until 2026-10-31 |
 | UPS for HA with Boost Rev 1 | [`UPS-Monitor-Boost-Rev1/`](UPS-Monitor-Boost-Rev1/) | Monitor and boost on one board. Not fabricated; firmware V2.1 not flashed [S, `ups-monitor-boost.yaml` header] |
-| UPS Monitor Rev 4 / 4.1-MODEM | [`UPS-Monitor-Rev4/`](UPS-Monitor-Rev4/) | 4.1-MODEM is the board to order; no Rev 4 firmware has been flashed [S, Rev 4 design document status, 2026-12-01] |
+| UPS Monitor Rev 4 / 4.1-MODEM | [`UPS-Monitor-Rev4/`](UPS-Monitor-Rev4/) | 4.1-MODEM is the board to order; no Rev 4 firmware has been flashed [S, Rev 4 design document status, 2026-12-01]. For the 12 V UPS that will serve the XB7 (owner, 2026-12-02) |
 
 Rev 3 uses THT Rev 1's parts: a XIAO ESP32-C3, the Adafruit INA260 breakout in socket U2, a DS18B20 on TB2, and a Pololu D24V7F3 regulator fed from TB1 through fuse holder F1, which holds a 2 A fuse (owner, 2026-12-02; the board files name only the holder, a Würth 696108003002). I²C is on GPIO6/GPIO7 and 1-Wire on GPIO10, as before. It differs from THT Rev 1 in three ways [M, board files]:
 - ALERT reaches XIAO D1 = GPIO3, the pin V1.20 reads. On THT Rev 1 it reached D3 = GPIO5 (see the note below).
