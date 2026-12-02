@@ -1,0 +1,10 @@
+# KiCad files that belong to one machine or one editing session, not to the design.
+# Lock files, present while a board or schematic is open in KiCad
+~*.lck
+# KiCad's automatic backup zips and its Local History snapshot repository
+*-backups/
+.history/
+# Per-user view settings (visible layers, zoom), footprint cache and autosaves
+*.kicad_prl
+fp-info-cache
+_autosave-*
