@@ -2,7 +2,7 @@
 
 **Subsystem:** 12 V bus → 18 V regulated feed for ASRock N100DC-ITX (Home Assistant host)
 **Parent system:** DIY LiFePO4 UPS (`wkcollis1-eng/DIY-LiFePO4-UPS`)
-**Date:** 2026-07-20 · **Version:** BOOST-DS-r2 · **Status:** Design complete — pending bench validation (§10) · **r2 2026-11-19:** as-built integrated PCB and EN-control operating spec added as §12 · **2026-11-22:** the September cut readings identified (§12.4 rule 5) · **2026-12-02:** firmware `ups-monitor-boost.yaml` V2.0 written for the Rev 1 board, compile-gated, not flashed (§12.6)
+**Date:** 2026-07-20 · **Version:** BOOST-DS-r2 · **Status:** Design complete — pending bench validation (§10) · **r2 2026-11-19:** as-built integrated PCB and EN-control operating spec added as §12 · **2026-11-22:** the September cut readings identified (§12.4 rule 5) · **2026-12-02:** firmware `ups-monitor-boost.yaml` V2.0 written for the Rev 1 board, compile-gated, not flashed (§12.6); V2.1 the same day adds rule 1's boot window, the owner's decision (§12.4)
 
 Every numeric claim in this document carries its basis inline. Figures marked **[est.]** are engineering estimates, **[unpub.]** rest on unpublished vendor data, and **[meas.]** are measured. Anything not [meas.] that gates a pass/fail is listed in §10.
 
@@ -180,7 +180,7 @@ Closes on measurement the assumptions marked [est.]/[unpub.] in §§5.1, 6, 7, 8
 
 ## 12. As-built PCB and EN-control operating spec (r2, 2026-11-19)
 
-This section uses the R15 tags: **[M]** measured, **[S]** spec with source, **[D]** derived with the formula, **[I]** inferred and not yet tested. It records the board as it stands and the behaviour the next monitor firmware must implement. The deployed `ups-monitor.yaml` is written for the UPS-Monitor-THT Rev 1 board and uses neither GPIO4 nor GPIO5. `ups-monitor-boost.yaml` V2.0 (2026-12-02, this folder) implements rules 1-5 for the Rev 1 board file; it is compile-gated, not flashed and not bench-tested (§12.6).
+This section uses the R15 tags: **[M]** measured, **[S]** spec with source, **[D]** derived with the formula, **[I]** inferred and not yet tested. It records the board as it stands and the behaviour the next monitor firmware must implement. The deployed `ups-monitor.yaml` is written for the UPS-Monitor-THT Rev 1 board and uses neither GPIO4 nor GPIO5. `ups-monitor-boost.yaml` V2.0 (2026-12-02, this folder) implements rules 1-5 for the Rev 1 board file; it is compile-gated, not flashed and not bench-tested (§12.6). V2.1, the same day, adds rule 1's boot window for a battery-only power-up, the owner's decision (§12.4 rule 1).
 
 ### 12.1 Board
 
@@ -273,13 +273,16 @@ XIAO ESP32-C3 pin map, from the board nets [M]:
 | :-- | :-- | :-- | :-- |
 | AC present | `PSU_ADC` above the AC threshold | Low once AC has been present for 60 s continuously | On (Q2) |
 | Outage, host running | AC absent; battery discharge above the host-off threshold | Low | On |
-| Shed | AC absent; battery discharge at or below the host-off threshold for 30 s | **High, held** | Off |
+| Shed | AC absent; battery discharge at or below the host-off threshold for 30 s (10 s in the boot window, rule 1) | **High, held** | Off |
 | Monitor not running | D3 floating | - | On (R3) |
 
 1. **Shed.** When AC is absent and the battery current has sat at the host-off level for 30 s, drive D3 high. One stateless test covers three cases:
    - after the ladder's graceful shutdown, with the host in soft-off;
    - after a BP-65 LVD cut, when the boost is unpowered;
    - a battery-only power-up, where nothing draws during the BP-65's 30 s reconnect delay. That is DR-1 (§7).
+     - **Boot window (owner's decision, 2026-12-02; firmware V2.1).** The 30 s count is too slow for this case (§12.6). For the first 25 s after the monitor boots, the same test needs 10 consecutive reads instead of 30 [S: `shed_boot_window_s`, `shed_boot_polls` in the firmware]. The earliest shed is poll 12, 11 s after the supervisor's first poll [D: AC debounces absent on poll 3, which also takes host-off read 1; read 10 falls on poll 12]. The BP-65 connects at 30 s (§2). The time from power-up to the first poll is not measured [I: about 1-2 s; falsified by the bench power-up in §12.6].
+     - It is the same current test, so a host drawing above the threshold never meets it. A monitor reset mid-outage therefore leaves a running host on the ladder's graceful shutdown. Not established: that a running host never sits under the threshold for 10 s. The 0.66 A minimum (rule 5) comes from change-only rows about 5 s apart, which cannot show a shorter dip.
+     - The window is a one-way latch that closes on the first poll at or after 25 s, because `millis()` wraps at about 49.7 days [D: 2^32 ms]. A deep-sleep wake is a reset and opens it again. In survival mode the supervisor does not run.
 2. **Release.** Drive D3 low once `PSU_ADC` has shown AC continuously for 60 s. Q2 has already turned the boost on the moment AC returned. The 60 s only decides what a short blip does: if AC drops again inside the minute, the host loses 18 V again early in its boot.
 3. **Never release on battery.** No path drives D3 low while AC is absent. Missing data means no new decision: if the INA260 or ADC reading is unavailable, D3 keeps its state. AC still releases a shed, through Q2 and then rule 2.
 4. **Keep D3 through resets and sleep.**
@@ -323,10 +326,11 @@ Source: `reports/UPS_Report_2026-09-15_Full_Discharge_Survival_Test.md` §1 and 
     - A power-on releases it (rule 4 residual).
 
     What the ROM does to the GPIO5 hold on a wake is not in the ESP-IDF source; the sleep-and-wake test answers it.
-  - **Open, the owner's decision: rule 1's battery-only power-up case is probably missed.**
-    - The earliest shed comes 33 polls after the supervisor starts, plus boot time [D: 3 AC polls + 30 host-off polls, 1 s each]. The BP-65 connects the boost after its 30 s reconnect delay (§2).
+  - **Open, the owner's decision: rule 1's battery-only power-up case is probably missed.** **Decided 2026-12-02 (owner): shed at boot when AC is absent. Done in V2.1 as rule 1's boot window (§12.4).**
+    - The earliest shed comes 33 polls after the supervisor starts, plus boot time [D: 3 AC polls + 30 host-off polls, 1 s each]. The BP-65 connects the boost after its 30 s reconnect delay (§2). **Correction 2026-12-02:** poll 32, not 33, so 31 s after the first poll [D: AC debounces absent on poll 3, which also takes host-off read 1; read 30 falls on poll 32]. The conclusion stands.
     - Once the host draws, the count restarts, so a battery-only power-up would boot the host once [I: falsified by a bench battery-only power-up that ends shed before the host starts].
     - Catching it would change rule 1: shorter windows, or a shed at boot whenever AC is absent.
+    - V2.1 (2026-12-02): the boot window in §12.4 rule 1. It sheds at boot when AC is absent but still uses the host-off current test, so a host that is running when the monitor resets is not cut. Verified: ESPHome 2026.11.2 accepts the config. The lambdas compile clean with `-Wall -Wformat`. An ESP-IDF 5.5.6 build produced the firmware with 0 errors, and an injected type error failed the same build. **Not flashed, not bench-tested.** Bench: power up on battery with AC off and time D3 going high against the BP-65 output coming on. The host must never start.
   - Open: after a survival sleep, D3 is released only after three things: the next timer wake (every 120 s), the survival exit (bus at or above 13.0 V on two reads), and 60 s of AC [S: `survival_sleep_interval_s`, `survival_exit_v`, `ac_release_polls` in the firmware]. Until then only Q2 keeps the boost on, so an AC loss in that window cuts the host's 18 V. That is rule 2's blip behaviour over a longer window.
   - Not ported from Rev 4: the F08 onset-buffer fix (data quality only).
 - §12.1-12.3 inventory the 2026-11-19 file. The firmware's pin map was read from `UPS for HA with Boost Rev 1.kicad_pcb` (the 2026-12-02 save). That file has §12.3's XIAO pin map and EN-circuit nets [M]. It differs in these points [M: footprint inventories of the 2026-11-29 and Rev 1 files]:

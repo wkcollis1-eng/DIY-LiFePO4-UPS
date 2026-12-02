@@ -1,5 +1,5 @@
 # ============================================================================
-# UPS Monitor V2.0 -- for the "UPS for HA with Boost Rev 1" board
+# UPS Monitor V2.1 -- for the "UPS for HA with Boost Rev 1" board
 # NOT FABRICATED, NOT FLASHED. Do not copy into H:/esphome until the board is
 # built and bench-tested (the Device Builder commits whatever lands there).
 # ============================================================================
@@ -41,6 +41,16 @@
 #   + esphome: includes "<soc/rtc_cntl_reg.h>" (for the 900 block's hold read)
 #   ~ project version 1.20 -> 2.0; boot-complete log line
 #
+# V2.1 changes (2026-12-02, the owner chose "shed at boot when AC is absent"
+# for the battery-only power-up case, design doc s12.4 rule 1), marked "V2.1":
+#   + substitutions  shed_boot_window_s, shed_boot_polls
+#   ~ interval 1 s   inside the boot window a shed needs shed_boot_polls host-off
+#                    reads instead of shed_host_off_polls. Same current test, so a
+#                    host drawing above the threshold is not cut: a monitor reset
+#                    mid-outage still leaves it to the ladder's graceful shutdown.
+#                    One-way latch, not "millis() < window" (millis() wraps).
+#   ~ project version 2.0 -> 2.1; boot-complete log line
+#
 # OPEN before this can be flashed:
 #   1. host_off_discharge_a is a PLACEHOLDER (0.40 A) [I]. Set it from one
 #      reading on battery with the host shut down (design doc s12.6).
@@ -50,6 +60,8 @@
 #   3. What the ROM does to the GPIO5 hold on a wake is not in source (Rev 4
 #      open item 7): the bench test in 2 answers it.
 #   4. Not ported from Rev 4: the F08 onset-buffer fix (data quality only).
+#   5. Bench, V2.1: power up on battery with AC off. D3 must go HIGH before the
+#      BP-65 output comes on, and the host must never start. Time both.
 # ============================================================================
 # UPS Monitor V1 — PRODUCTION Configuration
 # ============================================================================
@@ -598,6 +610,18 @@ substitutions:
                                      # n=85]. Replace with the s12.6 reading.
   shed_host_off_polls:      "30"     # rule 1: consecutive valid host-off polls (1 s)
                                      # before D3 goes HIGH. Any invalid read restarts it.
+  shed_boot_window_s:       "25"     # V2.1, rule 1 at boot: for this long after the
+                                     # monitor boots, shed_boot_polls reads are enough.
+                                     # Under the BP-65's 30 s reconnect delay (design doc
+                                     # s2, s7), so a battery-only power-up sheds before
+                                     # the boost can start the host.
+  shed_boot_polls:          "10"     # V2.1: consecutive valid host-off polls (1 s) inside
+                                     # the window. Earliest shed is poll 12, first poll
+                                     # + 11 s [D: AC debounces ABSENT on poll 3, which also
+                                     # takes host-off read 1; read 10 is poll 12]. Same
+                                     # current test as rule 1: a host drawing above
+                                     # host_off_discharge_a is not cut (lowest running
+                                     # sample 0.66 A, design doc s12.4 rule 5).
   shed_require_cvrf:        "true"   # rule 3: count only reads whose INA260 CVRF bit
                                      # says the conversion is fresh (from Rev 4 V4.4).
   shed_plausible_v_min:     "5.0"    # a shed-path bus read outside this window is
@@ -610,7 +634,7 @@ esphome:
   comment: ${device_description}
   project:
     name: "wkcollis1.ups-monitor"
-    version: "2.0"
+    version: "2.1"
   # V2.0 -- system header for RTC_CNTL_PAD_HOLD_REG, which on_boot 900 reads for
   # GPIO5's hold bit. A lambda cannot reach it otherwise: the 2026-12-02 compile
   # on ESPHome 2026.11.2 failed "'RTC_CNTL_PAD_HOLD_REG' was not declared".
@@ -1019,7 +1043,7 @@ esphome:
       then:
         - logger.log:
             level: INFO
-            format: "UPS Monitor V2.0 (boost board) boot complete -- boost EN supervisor (D3/GPIO5, PSU sense GPIO4), INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO10, timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
+            format: "UPS Monitor V2.1 (boost board) boot complete -- boost EN supervisor (D3/GPIO5, PSU sense GPIO4), INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO10, timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
 
 esp32:
   board: seeed_xiao_esp32c3
@@ -1619,6 +1643,8 @@ interval:
   #              reads with -host_off_discharge_a < I < ac_return_current_a ->
   #              D3 HIGH + hold. VALID = I2C ok, CVRF fresh, bus V plausible.
   #              Charging current with AC "absent" is contradictory, not host-off.
+  #              V2.1: in the first shed_boot_window_s after boot, shed_boot_polls
+  #              reads are enough (battery-only power-up; same current test).
   #   4. APPLY   boost_en_set on a change; the pad is read back every poll and
   #              re-set up after 2 mismatches. D3 HIGH with AC present reads back
   #              HIGH here (Q2 clamps Q1's base behind R2, not the pad).
@@ -1630,6 +1656,13 @@ interval:
   - interval: 1s
     then:
       - lambda: |-
+          // V2.1: rule 1 boot window. One-way latch, closed for good on the
+          // first poll at or after shed_boot_window_s. millis() wraps at ~49.7
+          // days, so "millis() < window" alone would reopen it after every wrap
+          // (the V2.1 draft did exactly that; caught before the gate, 2026-12-02).
+          // A deep-sleep wake is a reset, so the window reopens then, as it should.
+          static bool boot_window = true;
+          if (boot_window && millis() >= ${shed_boot_window_s}UL * 1000UL) boot_window = false;
           if (id(survival_mode_active)) return;
 
           // ---- 1. AC: PSU_SENSE on GPIO4. sample() is the pin voltage (no filters).
@@ -1697,12 +1730,17 @@ interval:
                          i2c_ok ? "ok" : "ERR", cvrf ? 1 : 0, v, id(g_shed_stale_reads));
             } else if (i > -${host_off_discharge_a}f && i < ${ac_return_current_a}f) {
               if (id(g_shed_low_n) < 30000) id(g_shed_low_n) += 1;
-              if (id(g_shed_low_n) >= ${shed_host_off_polls}) {
+              // V2.1: inside the boot window fewer reads are needed (rule 1,
+              // battery-only power-up). A host drawing above the threshold never
+              // reaches this branch.
+              const int need = boot_window ? ${shed_boot_polls} : ${shed_host_off_polls};
+              if (id(g_shed_low_n) >= need) {
                 shed = true;
                 if (id(shed_count) < 1000000000) id(shed_count) += 1;
                 ESP_LOGW("ups.boost",
-                  "SHED #%d | AC absent, I=%.3f A above -%.2f A for %d s, V=%.3f V -> D3 HIGH, held, boost OFF",
-                  id(shed_count), i, ${host_off_discharge_a}f, id(g_shed_low_n), v);
+                  "SHED #%d%s | AC absent, I=%.3f A above -%.2f A for %d s, V=%.3f V -> D3 HIGH, held, boost OFF",
+                  id(shed_count), boot_window ? " (boot window)" : "", i, ${host_off_discharge_a}f,
+                  id(g_shed_low_n), v);
                 id(g_shed_low_n) = 0;
               }
             } else {
