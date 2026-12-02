@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "UPS_Rev4")(type "KiCad")(uri "${KIPRJMOD}/UPS_Rev4.pretty")(options "")(descr "UPS Monitor Rev 4 project footprints"))
+)

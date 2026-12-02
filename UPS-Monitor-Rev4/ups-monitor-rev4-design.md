@@ -18,7 +18,7 @@ remains. See the revision history at the end.
 BOM's 16:09) and revision 1's dates are local, EST (UTC−5). Revisions 2 and 3 were written on the
 evening of 2026-11-08, local time.
 **Master file:** `UPS-Monitor-Rev 4.1-MODEM.kicad_pcb` from revision 10 (section 4.8), and
-`UPS-Monitor-Rev 4.kicad_pcb` before it; neither is yet in this repository. The board is the
+`UPS-Monitor-Rev 4.kicad_pcb` before it. This repository holds a 4.1-MODEM board in [`pcb/`](pcb/), and the Rev 4 board and schematic as saved 2026-11-12 14:25 in [`pcb-rev4.0/`](pcb-rev4.0/). The board is the
 master; the schematic was
 synced from it on 2026-11-08 and has trailed it since: KiCad's schematic-parity DRC lists 56
 differences (section 7). Where the two disagree, this document follows the board.
@@ -1852,7 +1852,7 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 - PSU and battery history: [`docs/component-selection.md`](../docs/component-selection.md), [`docs/bom.md`](../docs/bom.md), [README](../README.md), [Top-Off design](../Top-Off-Charger/top-off-charger-design.md) §4.1, §9 to §11.
 - [Stackpole RNF/RNMF datasheet](https://www.seielect.com/catalog/SEI-RNF_RNMF.pdf), rev 3/30/2023: pp. 1, 2, 7.
 - [element14: K104K10X7RF53L2](https://nz.element14.com/vishay/k104k10x7rf53l2/cap-0-1-f-50v-10-x7r/dp/2860096): body height.
-- Schematic notes in `UPS-Monitor-Rev 4.kicad_sch` (not yet in this repository).
+- Schematic notes in `UPS-Monitor-Rev 4.kicad_sch`. Its 2026-11-12 14:25 save is in [`pcb-rev4.0/`](pcb-rev4.0/); later saves are not in this repository.
 - Rev 4 firmware: [`ups-monitor-rev4.yaml`](ups-monitor-rev4.yaml), V4.0 (section 8.1) and V4.4 (section 4.8). V4.1 to V4.3 are reviewed in [`ups-monitor-rev4-v4.1-review.md`](ups-monitor-rev4-v4.1-review.md), [`-v4.2-review.md`](ups-monitor-rev4-v4.2-review.md) and [`-v4.3-review.md`](ups-monitor-rev4-v4.3-review.md).
 - ESPHome 2026.10.2 source: `esphome/core/component.h` (setup priorities) and `esphome/components/globals/globals_component.h`.
 - Diotec 2N3904 datasheet, version 2026-03-10, p. 3: TO-92 outline. Held in the board folder, not in this repository.

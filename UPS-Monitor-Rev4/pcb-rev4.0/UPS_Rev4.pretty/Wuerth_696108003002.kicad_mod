@@ -1,0 +1,167 @@
+(footprint "Wuerth_696108003002"
+		(version 20260206)
+		(generator "ups_rev4_gen")
+		(generator_version "10.0")
+		(layer "F.Cu")
+		(descr "Wurth Elektronik 696108003002 PTF/78 fuseholder, 5x20 mm fuse, 22.6 mm pin pitch, 1.5 mm holes")
+		(tags "fuse holder 5x20 PTF Wurth")
+		(property "Reference" "REF**"
+			(at 0 -6 180)
+			(layer "F.SilkS")
+			(hide yes)
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "FUSEHOLDER BLOCKS - PCB - CLIP C, 696108003002"
+			(at 0.07 2.798 180)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 180)
+			(layer "F.Fab")
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Description" "FUSEHOLDER BLOCKS - PCB - CLIP C, 696108003002"
+			(at 0 0 180)
+			(layer "F.Fab")
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(duplicate_pad_numbers_are_jumpers no)
+		(fp_line
+			(start -12.45 4.5)
+			(end 12 4.5)
+			(stroke
+				(width 0.13)
+				(type default)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -12.45 4.5)
+			(end -12.45 2.5)
+			(stroke
+				(width 0.13)
+				(type default)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 12 4.5)
+			(end 12 2.5)
+			(stroke
+				(width 0.13)
+				(type default)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -12.45 -2.5)
+			(end -12.45 -4.5)
+			(stroke
+				(width 0.13)
+				(type default)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 12 -2.5)
+			(end 12 -4.5)
+			(stroke
+				(width 0.13)
+				(type default)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -12.45 -4.5)
+			(end 12 -4.5)
+			(stroke
+				(width 0.13)
+				(type default)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -13 -5)
+			(end 12.5 5)
+			(stroke
+				(width 0.13)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(pad "1" thru_hole rect
+			(at -11.3 0)
+			(size 2.5 2.5)
+			(drill 1.5)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+		)
+		(pad "2" thru_hole circle
+			(at 11.3 0)
+			(size 2.5 2.5)
+			(drill 1.5)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+		)
+		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Fuse.3dshapes/Fuseholder_Cylinder-5x20mm_Schurter_0031_8201_Horizontal_Open.step"
+			(hide yes)
+			(offset
+				(xyz -11.25 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz -0 -0 -0)
+			)
+		)
+		(model "${KICAD10_3DMODEL_DIR}/Fuse.3dshapes/Fuseholder_Schurter_0031.7701.xx.step"
+			(hide yes)
+			(offset
+				(xyz 0 11 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz -0 -0 -0)
+			)
+		)
+		(model "${KIPRJMOD}/3d/Wuerth_696108003002_rev1.stp"
+			(offset
+				(xyz 0 -4.75 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz -0 -0 -0)
+			)
+		)
+	)
