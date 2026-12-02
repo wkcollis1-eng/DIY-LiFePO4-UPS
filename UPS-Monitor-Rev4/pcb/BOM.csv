@@ -13,7 +13,7 @@
 12;"R6";"R_Axial_DIN0204_L3.6mm_D1.6mm_P5.08mm_Horizontal";1;"18K RNMF14FTC18K0";;;
 13;"R8";"R_Axial_DIN0204_L3.6mm_D1.6mm_P5.08mm_Horizontal";1;"DNP - 4.7K RNMF14FTC4K70";;;
 14;"R10";"R_Axial_DIN0204_L3.6mm_D1.6mm_P5.08mm_Horizontal";1;"RES 33K OHM 1% 1/4W AXIAL, RNMF14FTC33K0";;;
-15;"TB2";"TerminalBlock_TE_282834-4_1x04_P2.54mm_Horizontal";1;"TerminalBlock_VN04A1500000G_1x04_P2.54mm_Horizontal";;;
+15;"TB2";"TerminalBlock_TE_282834-4_1x04_P2.54mm_Horizontal";1;"TERM BLK 4P SIDE ENT 2.54MM PCB, VN04A1500000G";;;
 16;"U1";"XIAO_ESP32C3_Socketed";1;"Xiao ESP32C3";;;
 17;"U2";"PinSocket_1x08_P2.54mm_Vertical";1;"Adafruit INA260";;;
 18;"U3";"PinSocket_1x03_P2.54mm_Vertical";1;"Pololu D24V7F3";;;

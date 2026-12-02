@@ -1421,7 +1421,7 @@
 				)
 			)
 		)
-		(property "Value" "TerminalBlock_VN04A1500000G_1x04_P2.54mm_Horizontal"
+		(property "Value" "TERM BLK 4P SIDE ENT 2.54MM PCB, VN04A1500000G"
 			(at 3.81 4.37 0)
 			(layer "F.Fab")
 			(uuid "47caf6d4-d71f-4500-8513-9f1f91d848ec")
@@ -1443,7 +1443,7 @@
 				)
 			)
 		)
-		(property "Description" "TerminalBlock_VN04A1500000G_1x04_P2.54mm_Horizontal"
+		(property "Description" "TERM BLK 4P SIDE ENT 2.54MM PCB, VN04A1500000G"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
