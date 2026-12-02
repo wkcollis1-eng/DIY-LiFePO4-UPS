@@ -3,9 +3,9 @@
 **Status (2026-12-01):** the Rev 4.1-MODEM board saved 2026-12-01 19:27 is the board to order:
 the 16:25 save with the REF\*\* placeholders deleted, and its Gerbers and drill file exported
 again. Section 4.9 is the pre-order evaluation of both saves; the 19:27 save is within OSH
-Park's limits and its fabrication files match it. The BOM was not regenerated. Rev 4 firmware V4.4 is written and compiles; no Rev 4
+Park's limits and its fabrication files match it. Those Gerbers and that drill file are the uploaded set, in [`pcb/`](pcb/). The board file beside them is the 19:53 save: fills aside, the 19:27 board with TB2's Value and Description set. The BOM there is the 19:48 export (open item 5). Rev 4 firmware V4.4 is written and compiles; no Rev 4
 firmware has been flashed or bench-tested (sections 4.8, 4.9 and 8.1).
-**Document revision:** 12 (2026-12-01): adds section 4.9, the pre-order evaluation of the
+**Document revision:** 13 (2026-12-02): corrections only, to the status, the deployed board and the closed ALERT item; no design change. Revision 12 (2026-12-01) added section 4.9, the pre-order evaluation of the
 2026-12-01 16:25 save, with TB2's 2026-11-30 pin order and the bench procedure corrected to
 match. Where section 4.9 and an earlier section disagree about the board, section 4.9
 describes the board being ordered. Revision 11 (2026-11-28) brought F1, the BUS terminal, the track widths and the
@@ -22,6 +22,12 @@ evening of 2026-11-08, local time.
 master; the schematic was
 synced from it on 2026-11-08 and has trailed it since: KiCad's schematic-parity DRC lists 56
 differences (section 7). Where the two disagree, this document follows the board.
+**Deployed board (correction, 2026-12-02):** "the deployed board" in this document means UPS-Monitor-THT Rev 1. It was the
+wrong board from revision 1: UPS-Monitor Rev 3 had replaced THT Rev 1 between 2026-10-31 and 2026-11-04 [M, HA history;
+confirmed by the owner 2026-12-02]. The repository then held only the THT Rev 1 board, and the deployed firmware's header
+still describes it. Every comparison with "the deployed board" in sections 3, 4.6 and 8.1 and open items 1 and 28 was made
+against THT Rev 1 and has not been redone against Rev 3. Rev 3's TB2 and ALERT routing are in the
+[README](../README.md#hardware-ups-monitor-rev-3).
 
 Figures carry the repository's provenance tags: **[M]** measured, **[S]** specification or prior
 document, **[D]** derived by the arithmetic shown, **[I]** inferred and not yet tested (with the
@@ -816,7 +822,7 @@ six GPIOs [S: `ups-monitor-rev4.yaml`; section 8.1].
 **Footprint check against Rev 1.** Rev 1's custom XIAO footprint names its pads by function.
 The pad it calls "GPIO3" sits fourth from D0, which is the D3 position (GPIO5). So Rev 1's
 ALERT reaches GPIO5 while the firmware reads GPIO3 [M: pad positions in
-`UPS-Monitor-THT.kicad_pcb`; this is the CHANGELOG's Pending item]. Rev 4's footprint numbers
+`UPS-Monitor-THT.kicad_pcb`; this was the CHANGELOG's Pending item, closed 2026-12-02 because Rev 3, the board in service, routes ALERT to GPIO3]. Rev 4's footprint numbers
 pads 1 to 14 in Seeed's order. The two rows pair D0/5V, D1/GND, D2/3V3, D3/D10, D4/D9, D5/D8
 and D6/D7, and run counter-clockwise seen from the top, as on the module [M: pad positions,
 2026-11-08]. Rev 4 therefore puts Alert on GPIO3, where the firmware already reads it.
@@ -1860,8 +1866,8 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 - TE Connectivity 282834-2 (PSU_SENSE from 2026-11-11) and 282834-3 (TB2): no TE datasheet was read for this document. Only a 3D model of 282834-2 is in the board folder (item 30). From 2026-11-12 TB2 is on KiCad's 282834-4 footprint, with Value VN04A1500000G: no datasheet was read for that part either, and its 3D models are linked by library paths [M] (item 30).
 - Supplied by the owner 2026-11-10, held in the board folder, not in this repository: Phoenix Contact, "PCB terminal block - BC-381X9- 2 GN - 5442756", catalogue print dated 11/10/2014, 2 pages; CnC Tech, "UL 1569 Hook-Up Wire", P/N 1569-XX-1-0500-0XX-1-TS, 2 pages; Littelfuse, "MINI Series Blade Fuses, Rated 32V" datasheet, revised 2024-09-27, 3 pages.
 - Deployed firmware header: [`ups-monitor.yaml`](../UPS-Monitor-Rev3/ups-monitor.yaml).
-- Deployed board: [`UPS-Monitor-THT.kicad_pcb`](../UPS-Monitor-THT-Rev1/pcb/UPS-Monitor-THT.kicad_pcb).
-- Pending item on Rev 1's ALERT routing: [CHANGELOG.md](../CHANGELOG.md).
+- "The deployed board" in this document: [`UPS-Monitor-THT.kicad_pcb`](../UPS-Monitor-THT-Rev1/pcb/UPS-Monitor-THT.kicad_pcb), THT Rev 1. The board in service since 2026-11-04 is Rev 3, [`UPS-Monitor-Rev3/pcb/`](../UPS-Monitor-Rev3/pcb/); see "Deployed board" at the top.
+- Rev 1's ALERT routing (section 4.7): a Pending item in [CHANGELOG.md](../CHANGELOG.md), closed there on 2026-12-02 because Rev 3 routes ALERT to D1 = GPIO3, the pin firmware V1.20 reads.
 - ESP32-C3 Series Datasheet v2.1 (Espressif), held locally, not in this repository: Table 3-3, note 2 (GPIO2 strapping); Table 5-4 (VIH, VOL, maximum input level); Table 5-10 (latch-up). Read 2026-11-28 for section 4.8 and items 39 and 40.
 - EVVO DS18B20Axx datasheet, p. 20 (VIL). Held by the owner, not in this repository; not confirmed to cover the probe in service (item 40).
 - Littelfuse 251 series datasheet, revised 2024-09-26: the 0251005.MXL link's continuous derating (item 41).
@@ -1884,3 +1890,4 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 | 10 | 2026-11-28 | The Rev 4.1-MODEM board, saved 2026-11-28 12:06, in a new section 4.8, and firmware V4.4. DQ moves from GPIO10 to GPIO2, and TB2's pads 2 and 3 swap (pad 2 GND, pad 3 DQ). GPIO2 is a strapping pin; the probe head's 4.7 kΩ pull-up (owner) holds it, and R8 stays DNP. GPIO10 now reads U4's output through R9 100 kΩ and R10 33 kΩ, net MODEM_12V_SENSE: 2.73 to 3.24 V at the pin [D], digital only. R9 and R10 sit under U4's lower edge; the owner's 2.5 mm header clears them, and their 4 DRC errors are accepted. DRC on the 12:06 save: 111 violations, 20 errors, 0 unconnected; parity not checked. Pointers in sections 2, 3, 4.3, 4.6, 4.7, 7 and 8. Items 29 and 31 updated; 38 to 41 opened, with two proposals not adopted (a reverse-polarity P-FET on VIN, 470 Ω in DQ) and the sections that still describe the 2026-11-12 board |
 | 11 | 2026-11-28 | F1, the BUS terminal, track widths and the BOM brought into line with the Rev 4.1-MODEM board saved 2026-11-28 12:06 (sections 1.3, 1.7, 2, 3, 4.1, 4.2, 6 and 7; items 5, 9, 21, 26, 34, 36, 37 and 41). F1 is a Littelfuse 0251005.MXL, 5 A very-fast, upright on the back with no holder: 3.75 A continuous after the sheet's 25 % derating, melting I²t 4.14 A²s [S]; section 1.7's 1.74 A is 46 % of that allowance [D]. The BUS terminal is Phoenix 1984620 at 3.5 mm, 17.5 A IEC and 10 A UL [S], with pad 1 BUS and pad 3 +12V_MODEM since 2026-11-20 (owner). Widths [M]: BUS 2.2 mm, VIN 1.5 mm and +12V_MODEM 1.1 mm, each on both layers; +3V3 trunk 1.0 mm. Resistance from a 2-D solve [D]. A parts list from the board's own fields (section 6); the 09:31 BOM.csv and Gerbers predate the 12:06 save. New open points: F1's floor clearance, inrush through a very-fast link, the pack's prospective short-circuit current against F1's 300 A interrupting rating, and R9's 0.25 mm feed behind only U4's 5.1 A limit. Corrections: TB2's holes are 1.30 mm, not 1.20; C4 is 63 V, not 50 V |
 | 12 | 2026-12-01 | Pre-order evaluation of the Rev 4.1-MODEM board saved 2026-12-01 16:25, in a new section 4.9. Verdict: do not order until the three REF\*\* placeholders are deleted and the Gerbers, drill file and BOM regenerated. Owner's calls: the BUS terminal's 1.2 mm holes against YO0301500000G's recommended 1.30 mm [S], R8 in the BOM, TB2's Value, silk at the edges and "PSU_S" at 0.70 mm, the BUS 3D model. DRC: 116 violations, 20 errors, 0 unconnected, the same set as the 10:53 save's; parity not checked. Gerbers match the save; zone fills current; all seven pins match firmware V4.4. TB2 reordered 2026-11-30 (pad 1 PSU_SENSE, pad 4 DQ), with the new slip hazards in section 3; R10 named (RNMF14FTC33K0, 2.816 to 3.143 V at GPIO10 [D]); R9's feed 0.60 mm on the front. Status header, sections 3, 4.8 and 7, items 1, 4, 5, 24, 25, 34 (closed), 37, 38, 40 and 41, and Sources updated. The bench procedure's TB2 pads and T1 band, and the firmware's comments, were corrected to match; the firmware's code is unchanged. Follow-up the same evening: the 19:27 save deletes the placeholders and changes nothing else; DRC 104 violations, 11 errors, 0 unconnected; within OSH Park's limits; the new Gerbers and drill file match it; the BOM was not regenerated (section 4.9; item 4 closed). Later that evening: the board, its Gerbers and the owner's 19:32 BOM were committed in `pcb/`, with R8 marked DNP in the BOM (item 5). The 19:53 save, which sets TB2's Value and changes no copper, then replaced the board, with the 19:48 BOM (item 5) |
+| 13 | 2026-12-02 | Corrections; no design change. Status header: the 19:53 board and 19:48 BOM in `pcb/` (item 5) replace "the BOM was not regenerated". "The deployed board" was THT Rev 1, not the board in service: Rev 3 had replaced it by 2026-11-04, before revision 1. A note at the top says so, and that the comparisons were not redone against Rev 3; Sources corrected. Section 4.7 and Sources: the CHANGELOG's ALERT Pending item is closed. Master file note and Sources: the board files now in this repository (`pcb-rev4.0/`). |

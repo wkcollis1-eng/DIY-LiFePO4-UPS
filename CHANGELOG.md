@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - **README: the monitor in service is Rev 3, not THT Rev 1.** Rev 3 replaced THT Rev 1 between 2026-10-31 and 2026-11-04 [M, HA history]. The status row, block diagram, specification row, hardware section and status list now say so. The hardware section gains a table of the four monitor boards and their folders. The diagram no longer gives F1's rating, because the fuse fitted on Rev 3 is not recorded
 - **INA260 ALERT pending item closed by hardware.** It was "the firmware reads GPIO3 (D1), but the THT Rev 1 PCB routes ALERT to GPIO5 (D3)". Rev 3 routes ALERT to D1 = GPIO3, the pin V1.20 reads [M, KiCad pad positions]. The one-pin GPIO5 fix written for THT Rev 1 must not be applied. The README note says this. `ups-monitor.yaml` is unchanged, so its header pin map still describes THT Rev 1
+- **Rev 4 design document, revision 13 (corrections only).** "The deployed board" in the document means THT Rev 1, but Rev 3 was already in service when revision 1 was written (2026-11-08). A note at the top now says so, and says that the comparisons with it in sections 3, 4.6 and 8.1 and open items 1 and 28 were not redone against Rev 3. The Sources entry is corrected. The status header now names the 19:53 board and the 19:48 BOM in `pcb/`, beside the 19:27 Gerbers that were uploaded, in place of "the BOM was not regenerated". Section 4.7 and Sources say the ALERT Pending item is closed
 
 ## [2026-11-16] — 2026-11-16
 
