@@ -82,7 +82,7 @@ The fix is designed and not built: an EN shed from the monitor through an N-FET,
    Cyclenbatt 12 V 10 Ah LiFePO₄                                            │
    (sealed, internal BMS)                                ┌──────────────────┴─────────────────┐
             │                                            ▼                                    ▼
-   UPS-Monitor-Rev3 ◄── TB1 → F1                    Xfinity XB7                    Pololu U3V70A boost
+   UPS-Monitor-Rev3 ◄── TB1 → F1 2 A                Xfinity XB7                    Pololu U3V70A boost
    XIAO ESP32-C3 · D24V7F3 · DS18B20                (12 V direct)                  18.0 V · 5 A-fused lead
             │ Wi-Fi                                                                           ▼
             └──────────────────────────► Home Assistant ◄──────────────────── ASRock N100DC-ITX (HA host)
@@ -153,7 +153,7 @@ The monitor in service is **UPS-Monitor Rev 3**. It replaced THT Rev 1 between 2
 | UPS for HA with Boost Rev 1 | [`UPS-Monitor-Boost-Rev1/`](UPS-Monitor-Boost-Rev1/) | Monitor and boost on one board. Not fabricated; firmware V2.1 not flashed [S, `ups-monitor-boost.yaml` header] |
 | UPS Monitor Rev 4 / 4.1-MODEM | [`UPS-Monitor-Rev4/`](UPS-Monitor-Rev4/) | 4.1-MODEM is the board to order; no Rev 4 firmware has been flashed [S, Rev 4 design document status, 2026-12-01] |
 
-Rev 3 uses THT Rev 1's parts: a XIAO ESP32-C3, the Adafruit INA260 breakout in socket U2, a DS18B20 on TB2, and a Pololu D24V7F3 regulator fed from TB1 through fuse holder F1. I²C is on GPIO6/GPIO7 and 1-Wire on GPIO10, as before. It differs from THT Rev 1 in three ways [M, board files]:
+Rev 3 uses THT Rev 1's parts: a XIAO ESP32-C3, the Adafruit INA260 breakout in socket U2, a DS18B20 on TB2, and a Pololu D24V7F3 regulator fed from TB1 through fuse holder F1, which holds a 2 A fuse (owner, 2026-12-02; the board files name only the holder, a Würth 696108003002). I²C is on GPIO6/GPIO7 and 1-Wire on GPIO10, as before. It differs from THT Rev 1 in three ways [M, board files]:
 - ALERT reaches XIAO D1 = GPIO3, the pin V1.20 reads. On THT Rev 1 it reached D3 = GPIO5 (see the note below).
 - TB2 is a 3-pin screw terminal wired 3V3 / GND / DQ; THT Rev 1 used a JST-XH wired GND / DQ / 3V3. TB1 pin 1 is the battery and pin 2 is GND, the reverse of THT Rev 1.
 - Rev 3 was fabricated with a footprint for U4, a Pololu 5382 ideal diode, between TB1 and F1. U4 is not fitted: a jumper across its positive pads takes its place (owner, 2026-12-02). The board file draws the jumpered circuit, and the Gerber zip is the artwork as fabricated. Both are in [`UPS-Monitor-Rev3/pcb/`](UPS-Monitor-Rev3/pcb/) with the project file and the BOM.
