@@ -2,7 +2,7 @@
 
 **Subsystem:** 12 V bus → 18 V regulated feed for ASRock N100DC-ITX (Home Assistant host)
 **Parent system:** DIY LiFePO4 UPS (`wkcollis1-eng/DIY-LiFePO4-UPS`)
-**Date:** 2026-07-20 · **Version:** BOOST-DS-r2 · **Status:** Design complete — pending bench validation (§10) · **r2 2026-11-19:** as-built integrated PCB and EN-control operating spec added as §12 · **2026-11-22:** the September cut readings identified (§12.4 rule 5)
+**Date:** 2026-07-20 · **Version:** BOOST-DS-r2 · **Status:** Design complete — pending bench validation (§10) · **r2 2026-11-19:** as-built integrated PCB and EN-control operating spec added as §12 · **2026-11-22:** the September cut readings identified (§12.4 rule 5) · **2026-12-02:** firmware `ups-monitor-boost.yaml` V2.0 written for the Rev 1 board, compile-gated, not flashed (§12.6)
 
 Every numeric claim in this document carries its basis inline. Figures marked **[est.]** are engineering estimates, **[unpub.]** rest on unpublished vendor data, and **[meas.]** are measured. Anything not [meas.] that gates a pass/fail is listed in §10.
 
@@ -180,7 +180,7 @@ Closes on measurement the assumptions marked [est.]/[unpub.] in §§5.1, 6, 7, 8
 
 ## 12. As-built PCB and EN-control operating spec (r2, 2026-11-19)
 
-This section uses the R15 tags: **[M]** measured, **[S]** spec with source, **[D]** derived with the formula, **[I]** inferred and not yet tested. It records the board as it stands and the behaviour the next monitor firmware must implement. No firmware implements it yet: the deployed `ups-monitor.yaml` is written for the UPS-Monitor-THT Rev 1 board and uses neither GPIO4 nor GPIO5.
+This section uses the R15 tags: **[M]** measured, **[S]** spec with source, **[D]** derived with the formula, **[I]** inferred and not yet tested. It records the board as it stands and the behaviour the next monitor firmware must implement. The deployed `ups-monitor.yaml` is written for the UPS-Monitor-THT Rev 1 board and uses neither GPIO4 nor GPIO5. `ups-monitor-boost.yaml` V2.0 (2026-12-02, this folder) implements rules 1-5 for the Rev 1 board file; it is compile-gated, not flashed and not bench-tested (§12.6).
 
 ### 12.1 Board
 
@@ -289,7 +289,7 @@ XIAO ESP32-C3 pin map, from the board nets [M]:
    - A power-on, brown-out, RESET-button or RTC-watchdog system reset clears the hold [S: TRM Table 6.1-1 p193]. D3 then floats, the boost restarts, and the host boots on battery once. The rule sheds again after the ladder's next shutdown. This is the accepted residual.
 5. **Thresholds.**
    - AC: about 1.0 V on `PSU_ADC` [D: midway between 0 V and 2.03 V].
-   - Host-off: **not yet set.** It needs one reading on battery on this UPS, on the INA260 as wired (its power terminals are wired off-board [M]): the host shut down. The threshold must sit clearly between that and the running draw.
+   - Host-off: **not yet set.** It needs one reading on battery on this UPS, on the INA260 as wired (its power terminals are wired off-board [M]): the host shut down. The threshold must sit clearly between that and the running draw. **2026-12-02:** the owner will take it once the board is built. Until then the firmware's `host_off_discharge_a` is a placeholder, 0.40 A [I: assumes the shut-down draw is below 0.40 A and the running draw above it; falsified by a host-off reading at or above 0.40 A].
    - Running draw, N100 alone on the bus (owner, 2026-11-04): median 0.907 A discharge, 0.66-1.23 A [M: `sensor.ups_monitor_battery_current`, n = 85 change-only rows at ~5 s after the first 30 s of the owner's AC-cut test, 2026-11-04 21:49:47-21:56:47 EST, bus 13.11-13.21 V]. A lower bus should raise it [I: constant-power boost load, report §3.2; falsified by a lower reading nearer the 12.2 V tier].
    - The two September cuts read about 2.0 A: medians 2.065 A on 09-16 and 2.011 A on 09-18 [M: same sensor, n = 97 and 70 rows]. That matches the shared bus with the XB7. What was on the bus then is open (§12.6). **Answered 2026-11-22:** the N100 and the XB7 were both on the UPS at both cuts (owner), and the outlet's Kasa plug agrees. Its hourly means read 30.63 W before the 09-16 16:00 EDT cut and 30.15 W before the 09-18 21:05 cut, and its daily medians 29.08–30.49 W from 09-01 to 10-30, against 13.97–14.30 W from 11-05 to 11-22 with the N100 alone, median 14.20 W [M: `sensor.ups_outlet_current_consumption`, HA long-term statistics]. That is about 16 W more [D: 30.15 and 30.63 − 14.20], which matches the 1.10 and 1.16 A more battery current at the cuts, 14.5–15.3 W at 13.2 V [D: 2.011 and 2.065 − 0.907 A]. So both September readings are N100 plus XB7, and 2026-11-04's 0.907 A is the only N100-alone reading.
    - Host-off, a loose bound until it is read:
@@ -308,10 +308,35 @@ Source: `reports/UPS_Report_2026-09-15_Full_Discharge_Survival_Test.md` §1 and 
 
 ### 12.6 Open
 
-- The host-off threshold (§12.4 rule 5): one reading on battery, host shut down.
+- The host-off threshold (§12.4 rule 5): one reading on battery, host shut down. **2026-12-02:** the owner will take it on the built board; the firmware holds the 0.40 A placeholder until then [I, §12.4 rule 5].
 - What was on the bus at the 2026-09-16 and 09-18 cuts (§12.4 rule 5): asked of the owner. **Answered 2026-11-22:** the N100 plus the XB7 (§12.4 rule 5).
-- Duplicate reference C5 (§12.2): the owner's call.
-- The firmware for this board's pin map: not written.
+- Duplicate reference C5 (§12.2): the owner's call. In the Rev 1 file the 10 µF on `18V_OUT` is C9, so one C5 remains [M: footprint inventory parsed from the Rev 1 file, 2026-12-02].
+- The firmware for this board's pin map: not written. **Written 2026-12-02:** `ups-monitor-boost.yaml` V2.0 in this folder, built from the deployed V1.20 with the same device name, so every existing entity id and the shutdown ladder's inputs are kept. Its header lists each change.
+  - What it does. A 1 s supervisor reads `PSU_ADC`: AC is present when the sense voltage is at or above 7.0 V for 3 polls, 1.07 V at the pin [D: 7.0 / 6.556, where 6.556 = 118k / 18k]. With AC absent it sheds after 30 consecutive valid INA260 reads with discharge under the host-off threshold; it releases after 60 consecutive polls with AC. A read is valid only with I2C ok, the CVRF bit set and the bus at 5-16 V. An invalid read restarts the 30 s count and changes nothing (rule 3).
+  - While shed it holds GPIO5's pad, through deep sleep too. On boot it reads the hold register and stays shed if the pad was held (rule 4). Survival mode sheds and holds before each deep sleep.
+  - New entities: PSU Sense Voltage, Boost Shed Count, Boost Shed Rejected Reads, AC Present, Boost Shed.
+  - Verified: ESPHome 2026.11.2 accepts the config. The new lambdas compile clean with `-Wall -Wformat`. A full ESP-IDF 5.5.6 build produced the firmware with 0 errors, and an injected type error failed the same build. **Not flashed, not bench-tested.**
+  - Open, bench on the built board:
+    - D3 high turns the boost off.
+    - AC with D3 high keeps it on (Q2).
+    - The hold keeps ENABLE low through an OTA restart and through a survival sleep and wake.
+    - A power-on releases it (rule 4 residual).
+
+    What the ROM does to the GPIO5 hold on a wake is not in the ESP-IDF source; the sleep-and-wake test answers it.
+  - **Open, the owner's decision: rule 1's battery-only power-up case is probably missed.**
+    - The earliest shed comes 33 polls after the supervisor starts, plus boot time [D: 3 AC polls + 30 host-off polls, 1 s each]. The BP-65 connects the boost after its 30 s reconnect delay (§2).
+    - Once the host draws, the count restarts, so a battery-only power-up would boot the host once [I: falsified by a bench battery-only power-up that ends shed before the host starts].
+    - Catching it would change rule 1: shorter windows, or a shed at boot whenever AC is absent.
+  - Open: after a survival sleep, D3 is released only after three things: the next timer wake (every 120 s), the survival exit (bus at or above 13.0 V on two reads), and 60 s of AC [S: `survival_sleep_interval_s`, `survival_exit_v`, `ac_release_polls` in the firmware]. Until then only Q2 keeps the boost on, so an AC loss in that window cuts the host's 18 V. That is rule 2's blip behaviour over a longer window.
+  - Not ported from Rev 4: the F08 onset-buffer fix (data quality only).
+- §12.1-12.3 inventory the 2026-11-19 file. The firmware's pin map was read from `UPS for HA with Boost Rev 1.kicad_pcb` (the 2026-12-02 save). That file has §12.3's XIAO pin map and EN-circuit nets [M]. It differs in these points [M: footprint inventories of the 2026-11-29 and Rev 1 files]:
+  - C10, 33 µF from Q2's base to GND, which §12.3 does not describe. C10 is on neither `PSU_ADC` nor D3, so the firmware's inputs do not depend on it [M: nets].
+  - C9, 10 µF on `18V_OUT`.
+  - `+3V3_Fused` is named `Bus_Fused`.
+  - The 4-pole terminal is now three terminals: BUS (bus, GND), TB2 (`18V_OUT`, BP+) and TB1 (+3V3, GND, DQ, `PSU_SENSE`).
+  - C4 is 33 µF 35 V.
+
+  Re-inventorying §12.1-12.3 against Rev 1: not done.
 - §10 bench validation: still open.
 
 ---
