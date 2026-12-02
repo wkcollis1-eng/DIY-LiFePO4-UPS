@@ -27,6 +27,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - the INA260, ESP32-C3 and D24V7F3 PDFs → `docs/datasheets/`
   - 42 references on 40 lines in 17 files now point to the new paths [M, per-site edit counts]. Plain-text paths in dated records keep the old path, because they record what the file was called at the time. Those records are the earlier entries in this file, the reports, the 09-15 data README and the Rev 4 reviews. The three comments in `ups-monitor-rev4.yaml` also keep it, so the firmware stays byte-unchanged
 
+### Added
+- **UPS-Monitor Rev 3 design files**, `UPS-Monitor-Rev3/pcb/`. Rev 3 is the monitor board in service, and V1.20 runs on it. Files copied from the KiCad project, each sha256-checked against its source: the board (2026-11-04 save), the project file, the Gerber zip (2026-10-08) and the BOM (2026-10-04).
+  - **The Gerbers are the fabricated artwork; the board file is the as-built circuit.** Rev 3 was fabricated with a footprint for U4, a Pololu 5382 ideal diode, between TB1 (net BATT_IN) and the fuse (net BATT_RAW). On the built board a jumper across U4's positive pads replaces the diode (owner, 2026-12-02). The 2026-11-04 save draws that: U4 and BATT_IN are removed, and TB1 lands on BATT_RAW. The BOM predates the edit and still lists U4
+  - A re-plot of the board file (KiCad 10.0.8) was diffed against the Gerber zip object by object [M]. Outline, paste and courtyard layers match. The drill file differs only in U4's four 1.14 mm holes. The masks differ only in U4's four pads. The silkscreen differences all lie inside U4's area. The copper differences are the BATT_IN, BATT_RAW and GND objects and the zone fill between U4 and TB1
+  - Not copied: `fp-lib-table`, which points to an absolute local path; the footprints are stored in the board file. Also left out are the loose Gerbers (the zip holds them), the `.kicad_prl` view settings and a vendor PDF
+
 ## [2026-11-16] — 2026-11-16
 
 ### Changed

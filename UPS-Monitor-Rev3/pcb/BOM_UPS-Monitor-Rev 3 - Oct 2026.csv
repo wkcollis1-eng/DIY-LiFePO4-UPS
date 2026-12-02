@@ -1,0 +1,11 @@
+Id;Designator;Footprint;Quantity;Designation;Project
+1;C1;C_Disc_D5.0mm_W2.5mm_P2.50mm;1;CAP CER 10UF 25V X5R RADIAL, FG18X5R1E106MRT00;UPS
+2;C2, C3, C5;C_Disc_D3.8mm_W2.6mm_P2.50mm;3;CAP CER 0.1UF 50V X7R RADIAL, K104K10X7RF53L2;UPS
+3;C4;C_Radial_D6.3mm_H11.0mm_P2.50mm;1;CAP ALUM 47UF 20% 50V RADIAL TH, EEU-FR1H470;UPS
+4;F1;Wuerth_696108003002;1;FUSEHOLDER BLOCKS - PCB - CLIP C, 696108003002;UPS
+5;TB1;TerminalBlock_Phoenix_MKDS-1-2-3.81_1x02_P3.81mm_Horizontal;1;TERM BLK 2P SIDE ENT 3.81MM PCB, 5442756;UPS
+6;TB2;TerminalBlock_TE_282834-3_1x03_P2.54mm_Horizontal;1;TerminalBlock_TE_282834-3_1x03_P2.54mm_Horizontal;UPS
+7;U1;XIAO ESP32C3;1;Xiao ESP32C3;UPS
+8;U2;PinSocket_1x08_P2.54mm_Vertical;1;Adafruit INA260;UPS
+9;U3;PinSocket_1x03_P2.54mm_Vertical;1;Pololu D24V7F3;UPS
+10;U4;Pololu Ideal Diode 5382;1;Pololu Ideal Diode Reverse Voltage Protector, 4-60V, 10A #5382;UPS
