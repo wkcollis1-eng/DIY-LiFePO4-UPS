@@ -13,7 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Open Item 16 (09-15 report): coulomb-counted recharge to termination
 - Boost EN shed (BOOST-DS-r1 DR-1/OP-2), closing the unattended-recovery gap, and the BOOST-DS-r1 §10 scope gate
 - Top-off charger: tests T0–T17 (none run as numbered tests), the next board revision (O19), firmware validation (O4), and which file went to fab (O11)
-- INA260 ALERT input: the firmware reads GPIO3 (D1), but the THT Rev 1 PCB routes ALERT to GPIO5 (D3)
 
 ---
 
@@ -32,6 +31,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **The Gerbers are the fabricated artwork; the board file is the as-built circuit.** Rev 3 was fabricated with a footprint for U4, a Pololu 5382 ideal diode, between TB1 (net BATT_IN) and the fuse (net BATT_RAW). On the built board a jumper across U4's positive pads replaces the diode (owner, 2026-12-02). The 2026-11-04 save draws that: U4 and BATT_IN are removed, and TB1 lands on BATT_RAW. The BOM predates the edit and still lists U4
   - A re-plot of the board file (KiCad 10.0.8) was diffed against the Gerber zip object by object [M]. Outline, paste and courtyard layers match. The drill file differs only in U4's four 1.14 mm holes. The masks differ only in U4's four pads. The silkscreen differences all lie inside U4's area. The copper differences are the BATT_IN, BATT_RAW and GND objects and the zone fill between U4 and TB1
   - Not copied: `fp-lib-table`, which points to an absolute local path; the footprints are stored in the board file. Also left out are the loose Gerbers (the zip holds them), the `.kicad_prl` view settings and a vendor PDF
+
+### Fixed
+- **README: the monitor in service is Rev 3, not THT Rev 1.** Rev 3 replaced THT Rev 1 between 2026-10-31 and 2026-11-04 [M, HA history]. The status row, block diagram, specification row, hardware section and status list now say so. The hardware section gains a table of the four monitor boards and their folders. The diagram no longer gives F1's rating, because the fuse fitted on Rev 3 is not recorded
+- **INA260 ALERT pending item closed by hardware.** It was "the firmware reads GPIO3 (D1), but the THT Rev 1 PCB routes ALERT to GPIO5 (D3)". Rev 3 routes ALERT to D1 = GPIO3, the pin V1.20 reads [M, KiCad pad positions]. The one-pin GPIO5 fix written for THT Rev 1 must not be applied. The README note says this. `ups-monitor.yaml` is unchanged, so its header pin map still describes THT Rev 1
 
 ## [2026-11-16] — 2026-11-16
 

@@ -49,7 +49,7 @@ Figures in this README carry the repository's provenance tags: **[M]** measured,
 | Protection ladder | Run end-to-end to the hardware LVD for the first time on 2026-09-15, including survival sleep; recovered with no intervention [M] |
 | Capacity | **Well below its May 2026 value, by more than the test conditions can explain; cause not yet identified** (below) |
 | Unattended recovery | Guaranteed only for outages that reach LVD, until the boost EN shed is fitted (below) |
-| Monitor | UPS-Monitor-THT Rev 1 PCB, ESPHome firmware V1.20 (deployed 2026-09-16) |
+| Monitor | UPS-Monitor Rev 3 PCB (since 2026-11-04), ESPHome firmware V1.20 (deployed 2026-09-16) |
 | Top-off charger | Built and on the bench, design rev 0.17. Firmware V0.5 flashed 2026-10-30; 17 sessions so far, five of them DONE and the last ten on the UPS's own pack, and one BMS cut missed by FW-5 on V0.4, whose fix in V0.5 stays open until T17 (O18). T0–T17 not yet run |
 
 > [!IMPORTANT]
@@ -82,7 +82,7 @@ The fix is designed and not built: an EN shed from the monitor through an N-FET,
    Cyclenbatt 12 V 10 Ah LiFePO₄                                            │
    (sealed, internal BMS)                                ┌──────────────────┴─────────────────┐
             │                                            ▼                                    ▼
-   UPS-Monitor-THT  ◄── TB1 → F1 1 A                Xfinity XB7                    Pololu U3V70A boost
+   UPS-Monitor-Rev3 ◄── TB1 → F1                    Xfinity XB7                    Pololu U3V70A boost
    XIAO ESP32-C3 · D24V7F3 · DS18B20                (12 V direct)                  18.0 V · 5 A-fused lead
             │ Wi-Fi                                                                           ▼
             └──────────────────────────► Home Assistant ◄──────────────────── ASRock N100DC-ITX (HA host)
@@ -108,7 +108,7 @@ When AC is present, the PSU holds the bus at float and the pack sits at equilibr
 | Host input window | 17.1–20.9 V (19 V ±10 %) | [S, ASRock N100DC-ITX manual] |
 | Recharge | Limited by the PSU's 4.5 A constant-current limit: peak captured 4.4465 A, a lower bound | [S]; [M, 2026-09-15] |
 | Switchover | No interruption seen by the XB7 or the host in the 2026-08-29, 09-01 or 09-15 outages. The <1 ms figure is the ideal diode's design value, not a measurement: 5 s telemetry cannot resolve it | [M]; <1 ms [S] |
-| Monitor | UPS-Monitor-THT Rev 1: XIAO ESP32-C3, Adafruit INA260 (socketed), DS18B20, Pololu D24V7F3; ESPHome firmware V1.20 | — |
+| Monitor | UPS-Monitor Rev 3: XIAO ESP32-C3, Adafruit INA260 (socketed), DS18B20, Pololu D24V7F3; ESPHome firmware V1.20 | — |
 | Enclosure | LeMotech ABS, 9.6″ × 7.6″ × 4.5″; IP65 as sold, IP4X once vented | [S, [supplemental-analysis.md](docs/supplemental-analysis.md)] |
 | Build cost | $223.88 for the March 2026 build; excludes the monitor PCB and the boost subsystem | [S, [bom.md](docs/bom.md)] |
 
@@ -142,7 +142,23 @@ Thresholds are the V1.20 firmware's substitutions [S, [`ups-monitor.yaml`](UPS-M
 
 ## Monitor
 
-### Hardware: UPS-Monitor-THT Rev 1
+### Hardware: UPS-Monitor Rev 3
+
+The monitor in service is **UPS-Monitor Rev 3**. It replaced THT Rev 1 between 2026-10-31 and 2026-11-04 [M, HA history]. Each monitor board has its own folder:
+
+| Board | Folder | Status |
+| :--- | :--- | :--- |
+| UPS-Monitor Rev 3 | [`UPS-Monitor-Rev3/`](UPS-Monitor-Rev3/) | In service, running firmware V1.20 |
+| UPS-Monitor-THT Rev 1 | [`UPS-Monitor-THT-Rev1/`](UPS-Monitor-THT-Rev1/) | The previous board, in service until 2026-10-31 |
+| UPS for HA with Boost Rev 1 | [`UPS-Monitor-Boost-Rev1/`](UPS-Monitor-Boost-Rev1/) | Monitor and boost on one board. Not fabricated; firmware V2.1 not flashed [S, `ups-monitor-boost.yaml` header] |
+| UPS Monitor Rev 4 / 4.1-MODEM | [`UPS-Monitor-Rev4/`](UPS-Monitor-Rev4/) | 4.1-MODEM is the board to order; no Rev 4 firmware has been flashed [S, Rev 4 design document status, 2026-12-01] |
+
+Rev 3 uses THT Rev 1's parts: a XIAO ESP32-C3, the Adafruit INA260 breakout in socket U2, a DS18B20 on TB2, and a Pololu D24V7F3 regulator fed from TB1 through fuse holder F1. I²C is on GPIO6/GPIO7 and 1-Wire on GPIO10, as before. It differs from THT Rev 1 in three ways [M, board files]:
+- ALERT reaches XIAO D1 = GPIO3, the pin V1.20 reads. On THT Rev 1 it reached D3 = GPIO5 (see the note below).
+- TB2 is a 3-pin screw terminal wired 3V3 / GND / DQ; THT Rev 1 used a JST-XH wired GND / DQ / 3V3. TB1 pin 1 is the battery and pin 2 is GND, the reverse of THT Rev 1.
+- Rev 3 was fabricated with a footprint for U4, a Pololu 5382 ideal diode, between TB1 and F1. U4 is not fitted: a jumper across its positive pads takes its place (owner, 2026-12-02). The board file draws the jumpered circuit, and the Gerber zip is the artwork as fabricated. Both are in [`UPS-Monitor-Rev3/pcb/`](UPS-Monitor-Rev3/pcb/) with the project file and the BOM.
+
+**THT Rev 1, the previous board:**
 
 ![UPS-Monitor-THT Rev 1](UPS-Monitor-THT-Rev1/UPS-Monitor-THT_View%20Top.png)
 
@@ -174,7 +190,7 @@ V1.20 (2026-09-16) changes:
 The survival-sleep design is documented in [`UPS_SurvivalSleep_Design_Summary_v12.md`](UPS-Monitor-Rev3/UPS_SurvivalSleep_Design_Summary_v12.md). That document tracks the firmware through V1.14, and its currency note lists what changed after.
 
 > [!NOTE]
-> **Known issue: the `INA260 Alert` entity cannot fire.** The Rev 1 PCB routes the INA260's ALERT (socket pin 5, R2 pull-up) to XIAO D3 = GPIO5. The firmware, and its header pin map, read GPIO3 (D1), which is unconnected [M, KiCad pad positions; owner-confirmed 2026-10-01]. Nothing depends on it: the firmware arms no alert condition and no automation reads the entity. A one-pin fix is written and held until it can be bench-tested.
+> **The `INA260 Alert` input is wired on Rev 3; it was not on THT Rev 1.** THT Rev 1 routes the INA260's ALERT (socket pin 5, R2 pull-up) to XIAO D3 = GPIO5, and the firmware reads GPIO3 (D1), which on that board is unconnected [M, KiCad pad positions; owner-confirmed 2026-10-01]. Rev 3 routes ALERT to D1 = GPIO3, the pin V1.20 reads [M, KiCad pad positions, 2026-11-04]. So the one-pin fix written for THT Rev 1 (GPIO3 → GPIO5) must not be applied to Rev 3. V1.20's header pin map still describes THT Rev 1. The entity still has nothing to report: the firmware arms no alert condition, and no automation reads it.
 
 ---
 
@@ -311,7 +327,7 @@ The 13.3 V float never takes the cells to balancing voltage. The plan is to take
 ## Status
 
 - [x] Design, build and commissioning (HA Green era, January–May 2026)
-- [x] ESPHome INA260 monitor deployed (April 2026); moved to the UPS-Monitor-THT Rev 1 PCB
+- [x] ESPHome INA260 monitor deployed (April 2026); moved to the UPS-Monitor-THT Rev 1 PCB, then to Rev 3 (November 2026)
 - [x] First coulomb-counted capacity and first graceful shutdown (2026-05-06)
 - [x] N100DC host on the 18 V boost (2026-08-29)
 - [x] Full discharge to hardware LVD and first survival sleep, recovered unattended (2026-09-15)
