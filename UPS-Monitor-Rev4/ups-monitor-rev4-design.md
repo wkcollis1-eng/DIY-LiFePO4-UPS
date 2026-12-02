@@ -1,9 +1,14 @@
 # UPS Monitor Rev 4: design document
 
-**Status (2026-11-28):** layout in progress on the Rev 4.1-MODEM board, not fabricated. Rev 4
-firmware V4.4 is written and compiles; no Rev 4 firmware has been flashed or bench-tested
-(sections 4.8 and 8.1).
-**Document revision:** 11 (2026-11-28): brings F1, the BUS terminal, the track widths and the
+**Status (2026-12-01):** the Rev 4.1-MODEM board saved 2026-12-01 19:27 is the board to order:
+the 16:25 save with the REF\*\* placeholders deleted, and its Gerbers and drill file exported
+again. Section 4.9 is the pre-order evaluation of both saves; the 19:27 save is within OSH
+Park's limits and its fabrication files match it. The BOM was not regenerated. Rev 4 firmware V4.4 is written and compiles; no Rev 4
+firmware has been flashed or bench-tested (sections 4.8, 4.9 and 8.1).
+**Document revision:** 12 (2026-12-01): adds section 4.9, the pre-order evaluation of the
+2026-12-01 16:25 save, with TB2's 2026-11-30 pin order and the bench procedure corrected to
+match. Where section 4.9 and an earlier section disagree about the board, section 4.9
+describes the board being ordered. Revision 11 (2026-11-28) brought F1, the BUS terminal, the track widths and the
 BOM into line with the Rev 4.1-MODEM board saved 2026-11-28 12:06. Revision 10 added section
 4.8 for that board's pin changes and 12 V readback, and firmware V4.4 follows them. The DRC
 rows of section 7, and the parts of sections 3 to 6 that revision 11's history entry does not
@@ -449,6 +454,10 @@ test measured 0.10 V there [M: commissioning test, as recorded 2026-11-08].
   output through the sense lead, which is unfused today (below; section 5) [D].
 - On Rev 4.1-MODEM pad 3 is DQ, so a sense lead landed one pole over puts the PSU's 13.6 V on
   GPIO2 instead, with nothing in series (section 4.8; item 40) [D].
+- **From 2026-11-30** TB2 runs pad 1 PSU_SENSE, pad 2 GND, pad 3 +3V3, pad 4 DQ (section 4.9)
+  [M]. PSU_SENSE sits beside GND again: a sense lead one pole over, on pad 2, shorts the PSU
+  through the lead until it is fused (item 25); two poles over, on pad 3, it puts 13.6 V on
+  the +3V3 rail [D]. DQ (pad 4) now has only +3V3 beside it.
 - Still check the pins with a meter before the sensor goes on (see section 9).
 
 ## 4. Circuit blocks
@@ -836,6 +845,8 @@ swapped against section 3.
   the 12:06 save. Meter TB2 before the sensor goes on, as section 3 says.
 - PSU_SENSE now sits beside DQ, not GND. A sense lead landed one pole over no longer shorts the
   PSU; it puts 13.6 V on GPIO2, with nothing in series [D] (item 40).
+- **Superseded 2026-11-30:** TB2 is now pad 1 PSU_SENSE, pad 2 GND, pad 3 +3V3, pad 4 DQ
+  (section 4.9).
 
 **GPIO2 is a strapping pin.** It does not select the boot mode, but Espressif recommends
 pulling it up [S: ESP32-C3 datasheet v2.1, Table 3-3, note 2].
@@ -904,6 +915,149 @@ Schematic parity was not checked: there is no schematic to check against.
   procedure's Build B compiles too.
 - It has not been flashed or bench-tested. The bench procedure checks the readback in T1, T4
   and T8.
+
+### 4.9 Pre-order evaluation of the 2026-12-01 16:25 save (revision 12)
+The board is `UPS-Monitor-Rev 4.1-MODEM.kicad_pcb`, saved 2026-12-01 16:25:17, SHA-256
+beginning 7625079a53e19991 [M]. No schematic sits beside it. It was read with KiCad 10.0.8's
+`kicad-cli` and the pcb-eval scripts in the Tools repository, on a copy; the board itself was
+not written. The baseline is the same day's 10:53 save (SHA-256 b67fe61e…).
+
+**Verdict: do not order this save as it stands.** One thing must change, and the
+fabrication files must be regenerated after it. Everything else below is either clean or the
+owner's call.
+
+**Must fix before ordering**
+1. **Delete the three REF\*\* placeholders** (item 4). They are SparkFun `Screw_M3` footprints
+   with a 3.1 mm NPTH, each concentric with H1, H2 or H3 (3.2 mm NPTH) [M]. They are:
+   - 9 of the 20 DRC errors and all 3 co-located-hole warnings;
+   - both of the fabrication check's out-of-limits verdicts, hole-to-hole gap −3.15 mm and mask
+     web 0.0498 mm (one pair, H2 and its placeholder) [M];
+   - two hits at each hole centre in the drill file, tool T8 3.1 mm ×3, then T9 3.2 mm ×3 [M];
+   - three lines of the BOM, at quantity 3 [M].
+   The finished holes would still be 3.2 mm, but a fab house is free to query or reject a
+   double-drilled hole [I: falsified by an order that goes through with them].
+2. **Then regenerate the Gerbers, the drill file and the BOM** (item 37). Today's archive
+   matches this save (below), so it is stale the moment the placeholders go.
+
+**Owner's calls, not blockers**
+- **BUS terminal hole.** The part is now Amphenol Anytek YO0301500000G (below). Its drawing
+  gives a pin of 0.80 × 0.50 mm and recommends a 1.30 mm PCB hole [S: Anytek DWG 8YO0001
+  rev H]. The footprint drills 1.2 mm [M], which leaves 0.26 mm over the pin's 0.943 mm
+  diagonal [D: √(0.80² + 0.50²); 1.2 − 0.943]. TB2 went from 1.20 to 1.30 mm on 2026-11-13 for
+  the same reason. At 1.30 mm the rings are 0.45 mm (pad 1, 2.2 mm) and 0.35 mm (pads 2 and 3,
+  2.0 mm) [D].
+- **BOM fields.** R8 carries the DNP attribute [M], but the BOM lists it as fitted: export with
+  DNP parts excluded. TB2's Value is still a footprint name (item 5).
+- **Silk at the edges** [M: text extents against the outline]. "PSU_S", TB2 pad 1's label, is
+  0.70 mm tall against the board's own 0.80 mm minimum (DRC `text_height`) and runs 0.09 mm
+  past the right edge. The three "+12V" labels (the BUS terminal's and both of U4's) run 0.08
+  to 0.30 mm past the bottom edge, and "F1 - 0251005.MXL" 0.11 mm. The fab clips silk at the
+  outline, so the tail of each may be lost [I]. They are the wiring labels, so the owner may
+  want them pulled in.
+- **BUS 3D model.** It is still the Phoenix 1984620 model. This affects the 3D view only.
+
+**DRC** [M: `kicad-cli pcb drc --severity-all --refill-zones --schematic-parity`]: "Found 116
+violations", "Found 0 unconnected items": 20 errors, 96 warnings. Against the 10:53 save, run
+the same way, the set is identical.
+- Errors: 12 courtyard overlaps, 6 NPTH inside a courtyard, 2 PTH inside a courtyard. 9 are the
+  placeholders. The other 11: U1/H3, U4/R9 and U4/R10 (with the 2 PTH errors; accepted by the
+  owner on 2026-11-28, section 4.8), F1/C1, C4/C6, C4/C1, C8/Q1, C8/Q2 and H3/BUS.
+- Warnings by kind include 20 silk-to-edge (above), 3 co-located holes (the placeholders), 2
+  library warnings (U1, U4: their library is not in this machine's table) and 1 text height
+  ("PSU_S"). The others were not reviewed one by one.
+- **Schematic parity was not checked:** "Schematic parity tests require a fully annotated
+  schematic." There is no schematic beside the board (item 5). Nothing here checks the board
+  against an intended circuit, only against itself.
+
+**Fabrication limits** [M: pcb-eval `fabcheck`, OSH Park 2-layer profile]: out of limits only
+on the placeholder pair above. Smallest PTH annular ring 0.130 mm (U2 pad 7) against 0.127;
+copper to the edge 0.500 mm (+12V_MODEM, front) against 0.381; narrowest track 0.25 mm; smallest
+drill 0.30 mm. Via count 78 (80 on the 10:53 save).
+
+**Gerbers and drill file in the board folder** [M]: all 16 layers are geometrically identical
+to a fresh export from this save, and the loose files to the zip; the drill file is identical
+in text. The check fires on a known-bad input: against the 10:53 save's export, F.Cu differs
+(16 and 25 shapes unique to each side) and B.Cu too (18 and 7). Zone fills are current: a
+refilled copy exports the same copper.
+
+**Changes since the 10:53 save** [M: board diff]:
+- The BUS terminal's Value names "TERM BLK 3P SIDE ENT 3.5MM PCB, YO0301500000G"; its pads are
+  unchanged.
+- **R9's feed** (+12V_MODEM to R9) moved from 0.25 mm on the back to 0.60 and 0.64 mm on the
+  front. By the method section 7 used for 0.25 mm (0.88 A at a 10 °C rise), 0.60 mm carries
+  1.65 A at 10 °C [D: IPC-2221 external, 1 oz]. U4's 5.1 A limit still lies past the charts,
+  so the short-to-GND point of item 41 is narrowed, not closed.
+- PSU_ADC's back diagonal became a via and front track; R1 pad 2 went from 1.5 to 1.45 mm; 5
+  GND vias were removed near x 42.2 and 2 added. The GND pour went from 1392.1 to 1388.5 mm².
+- **GND** [D: 2-D DC solve, h 0.1 mm, ideal vias, one mesh per board, so n = 1 each]: U4's GND
+  pad to the BUS terminal's GND, 1.1886 to 1.1648 mΩ; the worst GND drop 0.696 to 0.684 mV at
+  section 1.7's loads. Other rails unchanged. No floating copper islands. This compares two
+  layouts on one model; it does not predict a measured drop.
+
+**Pins against firmware V4.4** [M: pad nets]. All seven match, so V4.4 needs no code change:
+
+| XIAO | GPIO | Net and parts | V4.4 |
+|---|---|---|---|
+| D0 | GPIO2 | DQ, to TB2 pad 4; R8 4.7 kΩ to +3V3, DNP | `one_wire` GPIO2 |
+| D1 | GPIO3 | /Alert to U2 pad 5; R1 10 kΩ to +3V3 | INA260 Alert, GPIO3 |
+| D2 | GPIO4 | PSU_ADC: R7 100 kΩ from PSU_SENSE, R6 18 kΩ and C7 0.1 µF to GND | ADC, `psu_divider_ratio` 6.556 = 118/18 |
+| D3 | GPIO5 | /MODEM_OFF: R2 100 kΩ to Q1's base, R3 100 kΩ and C8 10 nF to GND | script `modem_off_set` |
+| D4, D5 | GPIO6, 7 | SDA, SCL to U2 | `i2c` |
+| D10 | GPIO10 | MODEM_12V_SENSE: R9 100 kΩ from +12V_MODEM, R10 33 kΩ to GND | Modem 12V Present |
+
+- Q2's base comes from PSU_SENSE through R4 100 kΩ, with R5 22 kΩ and C10 33 µF to GND, and
+  its collector holds Q1's base low while PSU_SENSE is up (section 4.4) [M].
+- **R10 is now named**, RNMF14FTC33K0, 1 % [M] (item 38). GPIO10 sees 2.816 to 3.143 V [D:
+  11.52 × 32.67 ÷ 133.67 and 12.48 × 33.33 ÷ 132.33, R9 and R10 each 1 % against U4's ±4 %].
+  The margins become 0.242 V over VIH and 0.325 V under the pin's maximum, in section 4.8's
+  VDD corners.
+- **The firmware's comments** said TB2 pad 3 for DQ, and R2 for ALERT's pull-up. A comment-only
+  update of 2026-12-01 corrects them; every non-comment line is unchanged [M: a diff of the
+  non-comment lines], and `esphome.project.version` stays "4.4".
+
+**TB2, reordered 2026-11-30** [M: pad nets and silk]: pad 1 PSU_SENSE ("PSU_S"), pad 2 GND
+("GND"), pad 3 +3V3 ("+"), pad 4 DQ ("DQ"), each label at its own pad. This closes item 1's
+silk points and voids item 40's premise; section 3 gives the new slip hazards. The bench
+procedure put supply B and the PSU's sense lead on pad 4, which is now GPIO2 with nothing in
+series. It is corrected to pad 1, and T1 now meters TB2 against its silk before anything is
+connected.
+
+**The BUS terminal: Amphenol Anytek YO0301500000G** [S: Anytek DWG 8YO0001 rev H, read
+2026-12-01; R16: the drawing's part-number table covers YO03…, the 3-pole member]: 3.50 mm
+pitch, side entry; 10 A cULus and 12 A TÜV, 300 V; 16 to 24 AWG; 0.2 N·m on an M2 screw; strip
+5 to 6 mm; −40 to 105 °C. The 16 AWG leads are at the top of its wire range. Its body sits
+about 0.69 mm inside the board edge [D: drawing depth against the footprint]. Revision 11's
+Phoenix 1984620 ratings no longer apply; 10 A is the same UL figure.
+
+**Silk checked** [M]: F1's rating, "F1 - 0251005.MXL", is on the back (item 34 closed); U4's
+face marker "PARTS" is there (item 32); C4's "+" and "−" are on the back beside its pads; the BUS
+terminal reads "+BUS", "GND" and "+12V" "MODEM".
+
+**Not checked:** schematic parity (no schematic); the 96 warnings one by one; thermal rise
+beyond the R9 feed; the BOM against a distributor's stock.
+
+**Follow-up: the 19:27 save, the board to order.** The owner deleted the placeholders, saved at
+2026-12-01 19:27:19 (SHA-256 beginning 4d93b77bb1af0aef) and exported the Gerbers and drill
+file again [M]. Read the same way as the 16:25 save:
+- **What changed:** only the three REF\*\* footprints, 36 footprints to 33. Outline, tracks
+  (119), vias (78), zones (75) and texts are unchanged [M: board diff].
+- **DRC:** "Found 104 violations", "Found 0 unconnected items": 11 errors, 93 warnings. Against
+  the 16:25 save exactly the 9 placeholder errors and 3 co-located-hole warnings are gone,
+  and nothing is new [M]. The 11 errors are those listed above. Schematic parity still not
+  checked.
+- **Fabrication limits:** "ALL WITHIN OSH 2-LAYER LIMITS" [M: `fabcheck`]. 3 NPTH (H1 to H3);
+  smallest PTH ring 0.130 mm (U2 pad 7); smallest mask web between different nets 0.448 mm
+  (U4 pads 2 and 3); copper to the edge 0.500 mm.
+- **Gerbers and drill file in the board folder:** all 16 layers geometrically identical to a
+  fresh export with the board's own plot settings, and to the zip [M]. The drill file matches
+  a fresh export in text and the zip byte for byte [M]. It is one file with plated and
+  unplated holes together; 3.2 mm ×3 is the only large tool, one hit per mounting hole, and
+  the 3.1 mm tool is gone [M]. The check fires on the change: the 16:25 export's F.Mask and
+  B.Mask each have 3 openings this one lacks (the placeholders'), and its F.Cu is the same [M].
+- **Unchanged, still the owner's calls:** the BUS terminal's 1.2 mm holes (drill tool 1.20 mm
+  ×3), the silk at the edges and "PSU_S", the BUS 3D model.
+- **BOM:** not regenerated; the folder's BOM.csv is still the 16:25 file, with the three
+  placeholders and R8 [M] (item 5). The fab does not use it; the parts order does.
 
 ## 5. Failure modes
 
@@ -1132,6 +1286,10 @@ header (owner, 2026-11-11). The figures below are pads inside each module's outl
 | Firmware V4.4, 2026-11-28 | Configuration valid; real compile on ESPHome 2026.11.1, exit 0, no warnings, 989,008-byte OTA image [M]. The bench procedure's Build B compiles too. **Never flashed or bench-tested** (section 4.8) |
 | Owner's facts for revision 10 (2026-11-28) | The probe head's pull-up is 4.7 kΩ. U4's header is 2.5 mm, which clears R9 and R10. VIN is 1.5 mm on both layers. The tap's net is named MODEM_12V_SENSE |
 | Datasheets read for revision 11 (2026-11-28) | Littelfuse 251 datasheet, revised 2024-09-26, pp. 1 and 2, for F1. Its p. 2 table was read as an image, because text extraction misplaces its rows. Phoenix COMBICON compact catalogue, p. 2, for 1984620's ratings. No drawing of 1984620 was read |
+| Rev 4.1-MODEM board, 2026-12-01 16:25 (revision 12) | DRC: 116 violations, 20 errors, 96 warnings, 0 unconnected, the same set as the 10:53 save's; schematic parity not checked, no schematic [M]. Fabrication check out of limits only on the REF\*\* placeholder at H2. Gerbers and drill file in the board folder match this save [M]. All seven firmware pins match V4.4 [M]. **Not ready to order until the placeholders are deleted and the fabrication files regenerated.** Section 4.9 has every figure |
+| Rev 4.1-MODEM board, 2026-12-01 19:27, the board to order (revision 12) | The 16:25 save less the three REF\*\* placeholders, nothing else changed [M]. DRC: 104 violations, 11 errors, 93 warnings, 0 unconnected; parity not checked. "ALL WITHIN OSH 2-LAYER LIMITS". Gerbers and drill file in the board folder match this save; the BOM does not (item 5). Section 4.9 |
+| Firmware V4.4, comment update 2026-12-01 | Comments only (TB2's new order, R10's part, ALERT's pull-up): non-comment lines identical to V4.4 [M]. Configuration valid and real compile on ESPHome 2026.11.1, exit 0, no warning lines, a 989,008-byte OTA image as on 2026-11-28 [M]. **Never flashed or bench-tested** |
+| Datasheets read for revision 12 (2026-12-01) | Amphenol Anytek drawing 8YO0001 rev H, for the BUS terminal YO0301500000G (section 4.9). TB2's maker's sheet is still unread (item 30) |
 
 ## 8. Firmware requirements for Rev 4
 
@@ -1344,13 +1502,20 @@ owner supplied that day. Revision 8 (the 2026-11-11 16:18 board and the owner's 
 closes the clearance half of item 23 and the header-gap part of item 29, replaces the part in
 item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9 (the
 2026-11-12 14:25 board and the owner's facts that day) brings items 1, 3, 4, 5, 13, 23, 24, 25,
-29 and 30 up to that board and opens items 31 to 37.
+29 and 30 up to that board and opens items 31 to 37. Revision 12 (the 2026-12-01 16:25 board,
+section 4.9) closes item 34 and item 1's silk points, names R10 (item 38), voids item 40's
+premise, and brings items 4, 5, 24, 25, 37 and 41 up to that board. Item 4 was the one board
+edit blocking the order; **the 19:27 save closes it** (section 4.9).
 
 1. **TB2:** the pin order differs from the deployed board, and the 2026-11-12 board changes it
    a third time: pad 1 +3V3, pad 2 DQ, pad 3 GND, pad 4 PSU_SENSE [M] (section 3). Pad 3 (GND)
    has no silk label, and "DQ" sits between pads 2 and 3 [M]. Label GND and move "DQ" to pad 2.
    Still meter the pins before connecting the sensor. (The 2026-11-11 board ran DQ / GND /
    +3V3, each label within 0.5 mm of its own pad.)
+   **Silk RESOLVED on the 2026-12-01 16:25 board:** TB2 was reordered on 2026-11-30 to pad 1
+   PSU_SENSE, pad 2 GND, pad 3 +3V3, pad 4 DQ, and each pad carries its own label ("PSU_S",
+   "GND", "+", "DQ") [M] (section 4.9). Metering stays: bench test T1 now meters TB2 against
+   its silk before anything is connected.
 2. ~~**1-Wire pull-up:** where is the deployed DS18B20's pull-up?~~ **RESOLVED 2026-11-08:** it
    is in the sensor lead (owner). The 15:22 board adds R8 as well; see item 27.
 3. ~~**Back silk:** the "Board Size" text is stale.~~ **RESOLVED on the 15:22 board:** it reads
@@ -1361,6 +1526,13 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
    2026-11-12 board's 13 DRC errors, 5 parity items and the 3 co-located-hole warnings, and on
    the 2026-11-11 board they were the fabrication tool's only out-of-limits verdict (section 7).
    The owner deletes them when the board is finalised.
+   **Still present on the 2026-12-01 16:25 board, and now the one must-fix before ordering**
+   (section 4.9). They cause 9 of its 20 DRC errors, its 3 co-located-hole warnings, both of
+   the fabrication check's out-of-limits verdicts, a second drill hit at each hole centre
+   (T8 3.1 mm under T9 3.2 mm), and 3 lines of the BOM [M]. Delete them, then regenerate the
+   Gerbers, drill file and BOM (item 37).
+   **RESOLVED in the 2026-12-01 19:27 save:** all three deleted, and nothing else changed [M]
+   (section 4.9).
 5. **Schematic:** it is still the 2026-11-08 18:48 save and trails the 2026-11-12 board by 56
    parity items (section 7): the 3-pole terminal, the horizontal resistors, R8, C8, the BUS net
    name, the 4-pole TB2 with PSU_SENSE on pad 4, the moved and renamed holes and the removed
@@ -1372,6 +1544,12 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
    (item 27), and the board marks it so [M]. Set TB2's Value to the part number, name R10's
    part (item 38), exclude R8 and the placeholders from the BOM, then regenerate it after the
    last board save. Section 6 lists what the board's fields name.
+   **2026-12-01 16:25 board:** the BOM in the board folder now names YO0301500000G for the BUS
+   terminal and lists R9 and R10, with R10 as RNMF14FTC33K0 [M]. It still lists R8 at
+   quantity 1 although the board marks it DNP, lists the three REF\*\* placeholders, and gives
+   TB2 a footprint name as its Value [M]. No schematic sits beside that board, so parity was
+   not checked (section 4.9). The 19:27 export did not regenerate the BOM: it is still the
+   16:25 file, placeholders and R8 included [M].
 6. **HDR-60-12 decay:** how long the output takes to fall after AC loss is unmeasured. It sets
    the delay before a shed takes effect. On section 1.8's bracket the shed comes 3 to 9.6 h into
    an outage [I], so a decay of seconds or minutes would not matter. It also sets the debounce
@@ -1481,6 +1659,10 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     - Two SDA track ends on the back at (28.85, 37.34) overlap 0.02 mm apart without sharing
       an end point [M]. They are connected (0 unconnected). Snap them when the layout is
       tidied. The 2026-11-11 board's three +12V_MODEM joins of this kind are gone [M].
+    - **2026-12-01 16:25 board:** 20 errors, the same set as the 10:53 save's [M]. Nine go
+      with the placeholders (item 4); the other eleven are listed in section 4.9, and include
+      the four R9/R10 errors the owner accepted on 2026-11-28 (item 38). The 19:27 save has
+      those eleven only [M].
 25. **PSU_SENSE lead:** fuse it at the tap at 0.5 A (revision 4 said about 0.5 to 1 A). The
     board's sense copper (0.50 mm on the 2026-11-11 and 2026-11-12 boards, 0.30 mm before) has
     no other protection (sections 3 and 7). Record where it taps relative to the 7.5 A fuse,
@@ -1489,6 +1671,9 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     TB2 pad 4, beside GND on pad 3 [M]: a lead landed one pole over shorts the PSU through it
     until it is fused (section 3). On the 2026-11-11 board it was pad 1 of a 2-pole block whose
     pad 2 was NC.
+    **From 2026-11-30** PSU_SENSE is TB2 pad 1, beside GND on pad 2 [M] (section 4.9): a lead
+    landed one pole over shorts the PSU through it again until it is fused, and two poles
+    over, on pad 3, it puts 13.6 V on the +3V3 rail [D].
 26. ~~**Terminal block pitch:** the 3-pole footprint is 3.50 mm pitch, and its Value names
     Phoenix 5442769, which is listed at 3.81 mm (section 3). Measure the part in hand, then
     change the footprint or the part. **Do not order the board before this is settled.**~~
@@ -1552,9 +1737,10 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
     way. Fitted the other way it shorts VIN to GND behind F1 (sections 4.3 and 5).
 33. **U4's efficiency below 12 V in:** run the bench test in section 4.3 at 10.0, 11.0, 11.8,
     12.0 and 13.6 V. Until then section 1.7 budgets 85 % below 12 V.
-34. **F1's rating on the silk:** the back silk reads only "F1" [M: 2026-11-28 12:06 board].
+34. ~~**F1's rating on the silk:** the back silk reads only "F1" [M: 2026-11-28 12:06 board].
     Add "5A 0251005" so a replacement link is not chosen from memory. (Revision 9 asked for
-    "3.15 A T", for the link then named.)
+    "3.15 A T", for the link then named.)~~ **RESOLVED on the 2026-12-01 16:25 board:** the
+    back silk reads "F1 - 0251005.MXL" [M]. It runs 0.11 mm past the board edge (section 4.9).
 35. **U4's courtyard and fab outline:** they still draw the module lying flat, past the board
     edge (section 4.3), and cause the U4/H2 DRC error. Redraw them for the upright module.
 36. ~~**BUS pad 3's silk:** it reads "+", as pad 1 does with "MODEM" [M]. Name pad 3 as the bus
@@ -1564,12 +1750,19 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 37. **Gerbers:** the archive in the board folder was written 2026-11-28 09:31, before the
     10:32 and 12:06 saves [M: file times] (on 2026-11-12 it was 13:30, before the 14:25 save).
     Regenerate it, and the BOM (item 5), after the last board save and before ordering.
+    **2026-12-01 16:25 board:** the archive matches that save, layer for layer, and the drill
+    file in text [M] (section 4.9). Deleting the placeholders (item 4) changes the drill file
+    and the BOM, so regenerate all three after that edit.
+    **2026-12-01 19:27:** the Gerbers and drill file were exported again after item 4's
+    deletion and match that save [M] (section 4.9). The BOM was not regenerated (item 5).
 38. **The 12 V readback** (Rev 4.1-MODEM, section 4.8):
     - On the bench: in T1, read XIAO pad 11 against GND (2.73 to 3.24 V, about 0.248 x U4's
       output) and see "Modem 12V Present" ON. In T4, see it go OFF with EN low, which tests the
       [I] that U4's output falls to 0 V when disabled.
-    - Name R10's part; the board gives none. A 1 % RNMF14, like R8 and R9, narrows the pin's
-      range to 2.82 to 3.14 V [D].
+    - ~~Name R10's part; the board gives none. A 1 % RNMF14, like R8 and R9, narrows the pin's
+      range to 2.82 to 3.14 V [D].~~ **Done on the 2026-12-01 16:25 board:** R10 is
+      RNMF14FTC33K0 [M], so the pin sees 2.816 to 3.143 V [D] (section 4.9). Bench test T1
+      now reads it against 2.81 to 3.15 V.
     - Give the four R9/R10 DRC errors commented exclusions (item 24).
 39. **Reverse-polarity protection on VIN** (proposal, 2026-11-28; not adopted):
     - U3 has no reverse-voltage protection (section 4.2), and C4 is a polarised aluminium
@@ -1593,6 +1786,10 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
       datasheet, p. 20; not confirmed to cover the probe in service].
     - 560 Ω gives 0.822 V in that corner and 1 kΩ 0.987 V nominal; both fail. So 470 Ω is the
       largest E12 value that passes [D].
+    - **Premise gone 2026-11-30:** DQ is now TB2 pad 4, with only +3V3 beside it, and
+      PSU_SENSE is pad 1 (section 4.9). A one-pole slip no longer reaches DQ. A sense lead
+      landed on pad 4 by the old order still would, which is why the bench procedure now
+      meters TB2 against its silk first.
 41. **Sections still describing the 2026-11-12 board.** The 2026-11-28 evaluation of the Rev
     4.1-MODEM board found these [M: its 09:28 and 10:32 saves, unless tagged]. Bring them into
     line before ordering:
@@ -1605,12 +1802,17 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
       - R9's 0.25 mm feed has only U4's 5.1 A limit behind it (section 7). Proposal, not
         adopted: put R9's +12V end beside U4 pad 5, so the long run sits behind R9's
         100 kΩ and a short on it draws 0.12 mA [D: 12 V ÷ 100 kΩ]. Widening the feed is the
-        other way out.
+        other way out. **The 2026-12-01 16:25 board widens it:** 0.60 and 0.64 mm on the
+        front, 1.65 A at a 10 °C rise [D]. Narrowed, not closed: 5.1 A is still past the
+        charts (section 4.9).
       - The pack's prospective short-circuit current at the board, against F1's 300 A
         interrupting rating at 125 VDC: not measured or calculated (section 4.1).
       - 1984620's dimensioned drawing, for the pin against the 1.2 mm hole (section 3).
+        **Superseded 2026-12-01:** the BUS terminal is now Amphenol Anytek YO0301500000G,
+        whose drawing recommends a 1.30 mm hole against the footprint's 1.2 mm [S; M]. The
+        owner's call (section 4.9).
     - **DRC:** section 7's DRC rows describe the 2026-11-12 board; section 4.8 has the 12:06
-      save's.
+      save's, and section 4.9 the 2026-12-01 16:25 save's.
     - **The "12V_PSU" teardrop zone** (section 4.8).
     - The saves between 2026-11-12 and 2026-11-28 are not described here.
 
@@ -1650,6 +1852,7 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 - EVVO DS18B20Axx datasheet, p. 20 (VIL). Held by the owner, not in this repository; not confirmed to cover the probe in service (item 40).
 - Littelfuse 251 series datasheet, revised 2024-09-26: the 0251005.MXL link's continuous derating (item 41).
 - Phoenix Contact COMBICON compact catalogue, p. 2: PT 1,5/3-3,5-H, order number 1984620, ratings and wire range. Supplied by the owner 2026-11-28, not in this repository (item 41).
+- Amphenol Anytek drawing 8YO0001, rev H: the YO series, whose part-number table covers YO03…, the 3-pole member; ratings, wire range, torque, strip length, pin section and recommended PCB hole. From the distributor listing for LCSC C2683167, read 2026-12-01; not in this repository (section 4.9).
 
 ## Revision history
 
@@ -1666,3 +1869,4 @@ item 30, and brings items 1, 3, 4, 5, 13, 24 and 25 up to that board. Revision 9
 | 9 | 2026-11-12 | Brought into line with the board saved 2026-11-12 14:25 and with Pololu's efficiency graph. Board: U4 stands upright on the top side on a right-angle 1x5 header, with its joints on the back, and F1's holder is on the bottom side with no cover (sections 4.3 and 6); outline 36.88 x 51.46 mm and holes H1 to H3 (section 6); PSU_SENSE is pole 4 of a 4-pole TB2, beside GND, and the 2-pole block is gone (section 3; item 25); C8, 10 nF, is new under the XIAO (section 4.4); the VIN test point is gone, so U4's output is measured at its pad 5 joint (item 13). Sections 4.1 and 4.2 re-measured. Section 4.3: the graph gives about 96 % [S] at the modem's 1.0 to 1.5 A with 12 V in, so 0.51 to 0.60 W [D], but it has no curve between 5 and 12 V in, so the budget keeps its 85 % floor below 12 V until a bench test (item 33). The upright mount ends the floor clearance and the hazards at U4's hole row; fitted facing the wrong way, U4 shorts VIN to GND (section 5; item 32). Section 7 re-run: 54 violations, 13 errors, 0 unconnected, 56 parity. An interim review of this board quoted 56 violations from a run without the project's library tables; that figure was the run's, not the board's (section 7). Items 1, 3, 4, 5, 13, 23, 24, 25, 29 and 30 updated; items 31 to 37 opened |
 | 10 | 2026-11-28 | The Rev 4.1-MODEM board, saved 2026-11-28 12:06, in a new section 4.8, and firmware V4.4. DQ moves from GPIO10 to GPIO2, and TB2's pads 2 and 3 swap (pad 2 GND, pad 3 DQ). GPIO2 is a strapping pin; the probe head's 4.7 kΩ pull-up (owner) holds it, and R8 stays DNP. GPIO10 now reads U4's output through R9 100 kΩ and R10 33 kΩ, net MODEM_12V_SENSE: 2.73 to 3.24 V at the pin [D], digital only. R9 and R10 sit under U4's lower edge; the owner's 2.5 mm header clears them, and their 4 DRC errors are accepted. DRC on the 12:06 save: 111 violations, 20 errors, 0 unconnected; parity not checked. Pointers in sections 2, 3, 4.3, 4.6, 4.7, 7 and 8. Items 29 and 31 updated; 38 to 41 opened, with two proposals not adopted (a reverse-polarity P-FET on VIN, 470 Ω in DQ) and the sections that still describe the 2026-11-12 board |
 | 11 | 2026-11-28 | F1, the BUS terminal, track widths and the BOM brought into line with the Rev 4.1-MODEM board saved 2026-11-28 12:06 (sections 1.3, 1.7, 2, 3, 4.1, 4.2, 6 and 7; items 5, 9, 21, 26, 34, 36, 37 and 41). F1 is a Littelfuse 0251005.MXL, 5 A very-fast, upright on the back with no holder: 3.75 A continuous after the sheet's 25 % derating, melting I²t 4.14 A²s [S]; section 1.7's 1.74 A is 46 % of that allowance [D]. The BUS terminal is Phoenix 1984620 at 3.5 mm, 17.5 A IEC and 10 A UL [S], with pad 1 BUS and pad 3 +12V_MODEM since 2026-11-20 (owner). Widths [M]: BUS 2.2 mm, VIN 1.5 mm and +12V_MODEM 1.1 mm, each on both layers; +3V3 trunk 1.0 mm. Resistance from a 2-D solve [D]. A parts list from the board's own fields (section 6); the 09:31 BOM.csv and Gerbers predate the 12:06 save. New open points: F1's floor clearance, inrush through a very-fast link, the pack's prospective short-circuit current against F1's 300 A interrupting rating, and R9's 0.25 mm feed behind only U4's 5.1 A limit. Corrections: TB2's holes are 1.30 mm, not 1.20; C4 is 63 V, not 50 V |
+| 12 | 2026-12-01 | Pre-order evaluation of the Rev 4.1-MODEM board saved 2026-12-01 16:25, in a new section 4.9. Verdict: do not order until the three REF\*\* placeholders are deleted and the Gerbers, drill file and BOM regenerated. Owner's calls: the BUS terminal's 1.2 mm holes against YO0301500000G's recommended 1.30 mm [S], R8 in the BOM, TB2's Value, silk at the edges and "PSU_S" at 0.70 mm, the BUS 3D model. DRC: 116 violations, 20 errors, 0 unconnected, the same set as the 10:53 save's; parity not checked. Gerbers match the save; zone fills current; all seven pins match firmware V4.4. TB2 reordered 2026-11-30 (pad 1 PSU_SENSE, pad 4 DQ), with the new slip hazards in section 3; R10 named (RNMF14FTC33K0, 2.816 to 3.143 V at GPIO10 [D]); R9's feed 0.60 mm on the front. Status header, sections 3, 4.8 and 7, items 1, 4, 5, 24, 25, 34 (closed), 37, 38, 40 and 41, and Sources updated. The bench procedure's TB2 pads and T1 band, and the firmware's comments, were corrected to match; the firmware's code is unchanged. Follow-up the same evening: the 19:27 save deletes the placeholders and changes nothing else; DRC 104 violations, 11 errors, 0 unconnected; within OSH Park's limits; the new Gerbers and drill file match it; the BOM was not regenerated (section 4.9; item 4 closed) |

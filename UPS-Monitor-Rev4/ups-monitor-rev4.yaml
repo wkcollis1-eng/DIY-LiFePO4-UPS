@@ -85,6 +85,18 @@
 #   [P3] esphome.project.version "4.2" -> "4.4" (V4.3 did not bump it). The
 #        boot log names the new pins.
 #
+# V4.4 comment update, 2026-12-01 (comments only: no code, value or version
+# change; search "2026-12-01 [K" for every site). Checked against the Rev
+# 4.1-MODEM board saved 2026-12-01 16:25, the one sent to fabrication: every
+# GPIO and divider in this file matches its pad nets [M] (design doc 4.9).
+#   [K1] TB2 was reordered on 2026-11-30: pad 1 PSU_SENSE, pad 2 GND, pad 3
+#        +3V3, pad 4 DQ (GPIO2). [P1]'s "TB2 pad 3" and the TB2 orders in the
+#        notes below describe earlier saves. This file names GPIOs, not TB2
+#        poles, so no code changes.
+#   [K2] R10 is now a 1 % part (RNMF14FTC33K0), so GPIO10 sees 2.82-3.14 V [D].
+#   [K3] On Rev 4 and later the ALERT pull-up is R1 10k. R2 is the 100k from
+#        GPIO5 (MODEM_OFF) to Q1's base, as the shed notes say.
+#
 # What V4.3 changes against V4.2 (datasheet and docs validation of 2026-11-16;
 # search "REV 4.3 [C" for every site; report:
 # UPS-Monitor-Rev4/ups-monitor-rev4-v4.3-review.md). No substitution value,
@@ -186,6 +198,11 @@
 #   service carries its own pull-up (item 27).
 #   REV 4.1 [F09]: on Rev 4 the ALERT pull-up is R1 10k (design doc 4.6), not R2.
 #   GPIO4 = PSU_ADC and GPIO5 = MODEM_OFF (design doc 4.7) are in the REV 4 notes.
+#   2026-12-01 [K1]: the board being built (Rev 4.1-MODEM, 2026-12-01 16:25) has
+#   GPIO2 (D0) = DQ, GPIO3 (D1) = ALERT (R1 10k), GPIO4 (D2) = PSU_ADC (R7/R6),
+#   GPIO5 (D3) = MODEM_OFF (R2 -> Q1), GPIO6/7 = SDA/SCL, GPIO10 (D10) =
+#   MODEM_12V_SENSE (R9/R10). TB2: pad 1 PSU_SENSE, 2 GND, 3 +3V3, 4 DQ.
+#   Whatever lands on TB2 pad 4 goes straight to GPIO2: meter TB2 first.
 #
 # Power: TB1 (BATTERY +/-) → F1 (5x20 mm 1A slow-blow) → C4 47uF / C5 0.1uF →
 #        D24V7F3 VIN; VOUT (3.3 V) → 3V3 rail (XIAO 3V3, INA VCC) with C1 10uF +
@@ -1479,6 +1496,9 @@ i2c_device:
 # boot mode, but Espressif recommends pulling it up [S: ESP32-C3 datasheet v2.1,
 # Table 3-3 note 2]. The probe head's own 4.7 kOhm pull-up does that (owner,
 # 2026-11-28). R8 stays DNP, so with no probe fitted GPIO2 floats at reset.
+# 2026-12-01 [K1]: TB2 was reordered on 2026-11-30. On the board being built it
+# is pad 1 PSU_SENSE, pad 2 GND, pad 3 +3V3, pad 4 DQ (GPIO2), silk "PSU_S",
+# "GND", "+", "DQ" [M]. R8 (4.7k) is still marked DNP on the board.
 # ----------------------------------------------------------------------------
 one_wire:
   - platform: gpio
@@ -3209,6 +3229,10 @@ binary_sensor:
   # VDD + 0.3 V. Digital only: it shows that U4 is on, not how close it is to
   # tolerance. No internal pull: the divider drives the pin (24.8 kOhm source,
   # [D: 100k || 33k]).
+  # 2026-12-01 [K2]: R10 is now RNMF14FTC33K0, 1 % [M: board field]. Pin [D]:
+  # 11.52 x 32.67 / (101 + 32.67) = 2.816 V to 12.48 x 33.33 / (99 + 33.33) =
+  # 3.143 V. Against VIH 2.574 V (VDD 4 % high, an [I] corner) the margin is
+  # 0.242 V; against VDD + 0.3 = 3.468 V (VDD 4 % low) it is 0.325 V.
   # --------------------------------------------------------------------------
   - platform: gpio
     name: "Modem 12V Present"
@@ -3500,6 +3524,9 @@ binary_sensor:
   # (kept as belt-and-suspenders, harmless). Adafruit #4226 has no pull-up of its
   # own — R2 supplies it.
   # REV 4.1 [F09]: on the Rev 4 board this pull-up is R1 10k (design doc 4.6).
+  # 2026-12-01 [K3]: also on the Rev 4.1-MODEM board being built: R1 10k
+  # (RNMF14FTC10K0) from /Alert to +3V3 [M: pad nets]. Its R2 is the 100k in
+  # GPIO5's base drive to Q1.
   #
   # V1.11 — GPIO3 is now a SINGLE-OWNER passive input. Event-wake is backed out, so
   # this pin is no longer the deep_sleep wakeup_pin and allow_other_uses is REMOVED

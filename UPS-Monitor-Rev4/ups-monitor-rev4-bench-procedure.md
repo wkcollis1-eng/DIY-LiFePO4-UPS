@@ -19,7 +19,14 @@ and names both pins. Nothing else outside the comments changed [S: a diff of eve
 line, V4.3 to V4.4]. On that board TB2 pad 2 is GND and pad 3 is DQ, so this procedure's GND
 point is now pad 2. T1, T4 and T8 check the new entity.
 
-**Requirements:** design doc revision 10, sections 4.8 and 8. The findings (F01 to F19) are in
+**TB2 changed again on 2026-11-30** (design doc section 4.9). On the board being ordered (saved
+2026-12-01 16:25) TB2 is **pad 1 PSU_SENSE, pad 2 GND, pad 3 +3V3, pad 4 DQ (GPIO2)**, silk
+"PSU_S", "GND", "+", "DQ" [M: pad nets and silk]. Every PSU_SENSE connection in this procedure
+goes on **pad 1**. Pad 4 is GPIO2 with nothing in series: supply B or the HDR's sense lead on
+pad 4 puts up to 14 V on the XIAO's pin. GND stays pad 2. V4.4 needs no change for this
+reorder: it names GPIOs, not TB2 poles.
+
+**Requirements:** design doc revision 12, sections 4.8, 4.9 and 8. The findings (F01 to F19) are in
 `ups-monitor-rev4-v4.1-review.md`.
 
 **Evidence tags:**
@@ -63,13 +70,13 @@ point is now pad 2. T1, T4 and T8 check the new entity.
 | Item | Use | Notes |
 |---|---|---|
 | Supply A, "battery" | 10–14 V into the INA260's battery terminal (VIN−), current limit 3 A | Fit a series Schottky (≥ 5 A) so the PSU can never back-feed it. Set it by HA "Battery Voltage", not by the supply's display: the diode drops about 0.3–0.5 V [I]. |
-| Supply B, "PSU_SENSE" | 0–14 V into TB2 pad 4 only, not onto the bus | 13.60 V = mains present; 0 V = mains absent. |
+| Supply B, "PSU_SENSE" | 0–14 V into TB2 pad 1 (silk "PSU_S") only, not onto the bus. **Never pad 4**: that is DQ, GPIO2 direct | 13.60 V = mains present; 0 V = mains absent. |
 | HDR-60-12 and Pololu #5382 | Real mains on the bus, with its PSU_SENSE lead | Used for T2, T6 and T7, in place of supply B. |
 | Modem load | The XB7, or 12 Ω ≥ 25 W on the MODEM terminal | 12 V ÷ 12 Ω = 1.0 A, 12 W [D]. |
 | Survival blocker | 22 Ω ≥ 10 W across BUS and GND | 11.75 V ÷ 22 Ω = 0.53 A, 6.3 W [D]. It holds the battery current below −0.30 A, so survival sleep cannot start while you watch the latch. |
 | Bench Wi-Fi AP | Same SSID and password as production | The XB7's AP dies at every shed; the bench AP does not, so NET and HA keep working. |
 | USB–UART adapter | 3.3 V logic, RX and GND only, 115200 8N1 | Do **not** connect its VCC. It goes on XIAO D6 = GPIO21 = Rev 4 pad 7, reached at the socket tail on the back [D: design doc 4.7]. No net is routed there; meter it first. |
-| Scope, 2 channels | CH1 GPIO5 (MODEM_OFF), CH2 MODEM_EN | Ground at TB2 pad 2 (pad 3 is DQ on Rev 4.1-MODEM). |
+| Scope, 2 channels | CH1 GPIO5 (MODEM_OFF), CH2 MODEM_EN | Ground at TB2 pad 2 (pad 3 is +3V3 and pad 4 DQ on the 2026-12-01 board). |
 | DMM | Divider calibration, U4 output | — |
 
 | Signal | Probe point |
@@ -77,8 +84,9 @@ point is now pad 2. T1, T4 and T8 check the new entity.
 | GPIO5 / MODEM_OFF | XIAO pad 4 (D3) |
 | MODEM_EN | U4 pad 1 joint, on the back (design doc 4.4) |
 | U4 output | U4 pad 5 joint, on the back (open item 13) |
-| PSU_SENSE | TB2 pad 4 |
+| PSU_SENSE | TB2 pad 1 (2026-11-30 and later; it was pad 4 before) |
 | GND | TB2 pad 2 (Rev 4.1-MODEM; it was pad 3 on the 2026-11-12 board) |
+| DQ / GPIO2 | TB2 pad 4 (2026-11-30 and later). Nothing but the probe goes here |
 | MODEM_12V_SENSE | XIAO pad 11 (D10), socket tail on the back |
 | UART TX | XIAO pad 7 (D6, GPIO21), socket tail on the back |
 
@@ -111,7 +119,10 @@ point is now pad 2. T1, T4 and T8 check the new entity.
 **Build:** B.
 
 **Rig:**
-- Supply B at 13.60 V on, **before** power-up, so this is a boot on mains.
+- **Before anything is connected, meter TB2 against its silk** (section 1): pad 1 "PSU_S" to
+  R7, pad 2 "GND" to XIAO pad 13, pad 3 "+" to XIAO pad 12 (+3V3), pad 4 "DQ" to XIAO pad D0.
+  Stop if any pad does not match.
+- Supply B at 13.60 V on TB2 pad 1, **before** power-up, so this is a boot on mains.
 - Supply A set for Battery Voltage ≈ 13.00 V.
 - Modem load on.
 
@@ -132,8 +143,9 @@ point is now pad 2. T1, T4 and T8 check the new entity.
 
 ☐ 3. **U4 output.** DMM from U4 pad 5 to GND: ________ V. Pass: 11.52–12.48 V
 [S: design doc 1.4].
-- DMM from XIAO pad 11 (D10) to GND: ________ V. Pass: 2.73–3.24 V, about 0.248 × the U4
-  reading [D: design doc 4.8].
+- DMM from XIAO pad 11 (D10) to GND: ________ V. Pass: 2.81–3.15 V, about 0.248 × the U4
+  reading [D: design doc 4.9; R10 is now a 1 % RNMF14FTC33K0, so the band is narrower than
+  4.8's 2.73–3.24 V].
 
 ☐ 4. **Entities.** Check in HA:
 - after 10 s, Mains Present **ON**;
@@ -141,7 +153,7 @@ point is now pad 2. T1, T4 and T8 check the new entity.
 - MODEM_OFF Readback Fault OFF; Modem Shed OFF; Modem Shed Ineffective OFF.
 
 ☐ 5. **Read the divider.**
-- DMM at TB2 pad 4 to pad 2: V_DMM = ________ V.
+- DMM at TB2 pad 1 to pad 2: V_DMM = ________ V.
 - HA "PSU Sense Voltage", three readings 5 s apart: ______ / ______ / ______. Mean
   V_HA = ________ V.
 
@@ -169,7 +181,7 @@ point is now pad 2. T1, T4 and T8 check the new entity.
 **Build:** B.
 
 **Rig:**
-- HDR-60-12 and #5382 on the bus, with the HDR's PSU_SENSE lead on TB2 pad 4. Supply B
+- HDR-60-12 and #5382 on the bus, with the HDR's PSU_SENSE lead on TB2 pad 1. Supply B
   disconnected.
 - Supply A set for Battery Voltage ≈ 13.30 V. That is below the HDR's 13.571–13.587 V
   [D: design doc 1.5], so the HDR carries the load on mains.
@@ -469,7 +481,7 @@ since a bench supply cannot take charge. Wait 240 s from step 3.
 
 ☐ A1. HDR on for 2 min. Mains Present ON.
 
-☐ A2. Pull the PSU_SENSE lead at TB2 pad 4, leaving the HDR on.
+☐ A2. Pull the PSU_SENSE lead at TB2 pad 1, leaving the HDR on.
 
 | ☐ | When | Where | Expected line or state |
 |---|---|---|---|
