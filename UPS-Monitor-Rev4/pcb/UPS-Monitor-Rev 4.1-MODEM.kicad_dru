@@ -1,0 +1,4 @@
+(version 1)
+(rule "track sliver"
+  (constraint track_segment_length (min 0.05mm))
+  (condition "A.Type == 'Track'"))
