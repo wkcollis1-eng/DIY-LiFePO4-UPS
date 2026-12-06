@@ -46,7 +46,7 @@ Figures in this README carry the repository's provenance tags: **[M]** measured,
 | Area | State |
 | :--- | :--- |
 | Service | In service. Carries the XB7, and since 2026-08-29 the N100DC host |
-| Plan | Split into two UPS systems (owner, 2026-12-02): a 12 V system for the XB7, monitored by a Rev 4 board, and a system with an 18 V output for the ASRock N100DC host, on the UPS for HA with Boost Rev 1 board. Rev 3, the monitor in service, will be retired after the split. The rest of this table describes the one UPS in service, which carries both |
+| Plan | Split into two UPS systems (owner, 2026-12-02): a 12 V system for the XB7, monitored by a Rev 4 board, and a system with an 18 V output for the ASRock N100DC host, on the UPS for HA with Boost Rev 1 board. After the split, a Rev 3 board with a new XIAO ESP32-C3 and INA260 monitors the XB7's lead in the 12 V system (owner, 2026-12-06; [design note](UPS-Monitor-Rev3/rev3-modem-monitor-design.md)). The rest of this table describes the one UPS in service, which carries both |
 | Protection ladder | Run end-to-end to the hardware LVD for the first time on 2026-09-15, including survival sleep; recovered with no intervention [M] |
 | Capacity | **Well below its May 2026 value, by more than the test conditions can explain; cause not yet identified** (below) |
 | Unattended recovery | Guaranteed only for outages that reach LVD, until the boost EN shed is fitted (below) |
@@ -149,7 +149,7 @@ The monitor in service is **UPS-Monitor Rev 3**. It replaced THT Rev 1 between 2
 
 | Board | Folder | Status |
 | :--- | :--- | :--- |
-| UPS-Monitor Rev 3 | [`UPS-Monitor-Rev3/`](UPS-Monitor-Rev3/) | In service, running firmware V1.20. To be retired after the split (owner, 2026-12-02) |
+| UPS-Monitor Rev 3 | [`UPS-Monitor-Rev3/`](UPS-Monitor-Rev3/) | In service, running firmware V1.20. After the split, a Rev 3 board with a new XIAO and INA260 monitors the XB7's lead in the 12 V system (owner, 2026-12-06; [design note](UPS-Monitor-Rev3/rev3-modem-monitor-design.md)) |
 | UPS-Monitor-THT Rev 1 | [`UPS-Monitor-THT-Rev1/`](UPS-Monitor-THT-Rev1/) | The previous board, in service until 2026-10-31 |
 | UPS for HA with Boost Rev 1 | [`UPS-Monitor-Boost-Rev1/`](UPS-Monitor-Boost-Rev1/) | Monitor and boost on one board. Not fabricated; firmware V2.1 not flashed [S, `ups-monitor-boost.yaml` header]. For the 18 V UPS that will serve the HA host (owner, 2026-12-02) |
 | UPS Monitor Rev 4 / 4.1-MODEM | [`UPS-Monitor-Rev4/`](UPS-Monitor-Rev4/) | 4.1-MODEM is the board to order; no Rev 4 firmware has been flashed [S, Rev 4 design document status, 2026-12-01]. For the 12 V UPS that will serve the XB7 (owner, 2026-12-02) |

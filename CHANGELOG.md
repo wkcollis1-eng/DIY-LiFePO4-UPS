@@ -16,6 +16,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [2026-12-06] — 2026-12-06
+
+### Added
+- **`UPS-Monitor-Rev3/rev3-modem-monitor-design.md`: a Rev 3 board re-purposed as the XB7 modem monitor** (owner, 2026-12-06). In the 12 V XB7 system, Rev 4 monitors the battery and a Rev 3 board, with a new XIAO ESP32-C3 and INA260, meters the XB7's lead downstream of Rev 4's U4. The note covers the wiring, the bus feed for the board's supply, F1 changed to 1 A with no fuse at the tap, the firmware requirements, the order of work and the commissioning checks. Nothing in it is built, wired or flashed
+
+### Changed
+- **README: Rev 3 is no longer to be retired after the split.** The Plan status row and the Rev 3 row of the monitor table now point to the design note. The 2026-12-02 entry below records the earlier plan
+
+---
+
 ## [2026-12-02] — 2026-12-02
 
 ### Changed
