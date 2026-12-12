@@ -73,6 +73,7 @@ Seven sessions on a new spare pack of the same model, not the UPS's pack yet:
 | Folder | What's in it |
 |---|---|
 | [`top-off-charger-design.md`](top-off-charger-design.md) | Full design, test plan, and bench results |
+| [`bank-hold-p2-design-edits.md`](bank-hold-p2-design-edits.md) | Proposed edits (not applied) to add the 500 Ah bank hold as profile P2 |
 | [`firmware/`](firmware/) | ESPHome YAML for the XIAO ESP32-C3 |
 | [`pcb/`](pcb/) | KiCad board file (2-layer, 29.5 × 78 mm) |
 | [`assests/`](assests/) | Photos |
