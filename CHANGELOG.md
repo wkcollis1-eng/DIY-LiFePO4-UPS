@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Top-off charger: tests T0–T17 (none run as numbered tests), the next board revision (O19), firmware validation (O4), and which file went to fab (O11)
 
 ### Added
-- **`Top-Off-Charger/bank-hold-p2-design-edits.md`: proposed edits to add back the 500 Ah bank hold as profile P2** (owner, 2026-12-12). It covers the bank pigtail and its KLKD005 fuse (10 kA DC, UL 248-19, from the maker's datasheet), a reinstated RQ-8 and new RQ-13 and RQ-14, a profile select (FW-2) with P2 values, FW-5 as an open-path detector on the bank, the bank monitor's double FULL CHARGE event, a rewritten §10.3, P2 tests, O24–O28 and four owner decisions (D1–D4). **Nothing is applied:** design rev 0.24, firmware V0.8 and the board are unchanged
+- **`Top-Off-Charger/bank-hold-p2-design-edits.md`: proposed edits to add back the 500 Ah bank hold as profile P2** (owner, 2026-12-12). It covers the bank pigtail and its KLKD005 fuse (10 kA DC, UL 248-19, from the maker's datasheet), a reinstated RQ-8 and new RQ-13 and RQ-14, a profile select (FW-2) with P2 values, FW-5 as an open-path detector on the bank, the bank monitor's double FULL CHARGE event, a rewritten §10.3, P2 tests, O24–O30 and four owner decisions (D1–D4). RQ-5 is not yet shown met for the bank: P2 waits on the bank's minimum ohmic resistance (O29). **Nothing is applied:** design rev 0.24, firmware V0.8 and the board are unchanged
 
 ---
 

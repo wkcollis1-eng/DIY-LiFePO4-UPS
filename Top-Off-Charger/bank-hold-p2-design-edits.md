@@ -19,8 +19,8 @@ Provenance tags follow the design doc's convention: **[M]** measured, **[S]** sp
 | Firmware | FW-2 reinstated as a profile select (P1 UPS, P2 bank); P2 values for FW-3, FW-4, FW-5, FW-6, FW-9, FW-14 | §4 |
 | Bank monitor | Decide how a hold's end is treated by the bank monitor's FULL CHARGE event | §5 |
 | Procedure | §10.3 rewritten | §6 |
-| Tests | P2 runs of T0, T4, T11, T15, T17 | §7 |
-| Open items | O24–O28 | §8 |
+| Tests | P2 runs of T0, T4, T11, T15, T17a, T17b | §7 |
+| Open items | O24–O30 | §8 |
 
 Of rev 0.24 §2's four preconditions for the bank, **one is already met**: the bank report's ledger fix. Bank monitor V1.28 sources SOC from the INA228 CHARGE register with no deadband [S: bank repo `INA228 Monitor/battery-bank-monitor.yaml` header, V1.28 (c)], which is remedy 3 of the 08-26 report's §6.5 [S: bank repo `reports/LiFePO4_Report_2026-08-26.md` §6.5]. Confirm the device runs V1.32 (or later) before the first P2 session (O28).
 
@@ -40,7 +40,19 @@ Of rev 0.24 §2's four preconditions for the bank, **one is already met**: the b
 
 ### 2.1 Prospective fault current
 
-**≥ 3.6 kA** [D: 13.3 V ÷ 3.73 mΩ = 3,566 A; 3.73 mΩ is the bank's 2-min DC-IR [M, bank repo `README.md` KPI table], which overstates the ohmic resistance, so this is a lower bound]. This is rev 0.2 §6.2's figure, carried forward.
+**≥ 3.6 kA** [D: 13.3 V ÷ 3.73 mΩ = 3,566 A; 3.73 mΩ is the bank's 2-min DC-IR [M, bank repo `README.md` KPI table], which overstates the ohmic resistance, so this is a lower bound]. This is rev 0.2 §6.2's figure, carried forward. **It is a floor, not a ceiling.** The fuse must interrupt the *largest* prospective current, so §2.2's rating is only shown sufficient once the bank's **minimum** resistance is known (O29).
+
+**What the bank must exceed** [D: R_min = V_max ÷ I_rating, with V_max = 14.6 V, the LiTime's setpoint, above the 14.5842 V measured peak]:
+
+| Rating to rely on | Bank ohmic resistance needed | Per drop-in, five in parallel, equal [I] |
+|---|---|---|
+| 10 kA DC (UL 248-19) | **≥ 1.46 mΩ** | ≥ 7.3 mΩ |
+| 50 kA DC (UL 248-14) | ≥ 0.292 mΩ | ≥ 1.46 mΩ |
+
+The measured 3.73 mΩ is 2.6× the 10 kA figure [D: 3.73 ÷ 1.46], but it is a 2-min DC-IR, which includes polarisation, so the ohmic part is smaller by an unknown amount [I]. The resistance of the busbar, the lug and the wire between the lug and the holder adds to R and only helps; it is not counted. **Until O29 closes, RQ-5 is not shown met for the bank, and P2 does not run.** Two ways to close it:
+
+1. **Makers' figures:** each drop-in's published internal (AC or ohmic) resistance, combined in parallel. Mixed brands make this five datasheets (R16).
+2. **Measurement:** a scope across the busbars through a known load step (the ~75 A heater step of the 08-26 report is one). The first-millisecond ΔV ÷ ΔI approximates the ohmic resistance [I: polarisation takes longer than ~1 ms to build; falsifier: no flat after the instantaneous drop].
 
 The 5 A mini blade now on the charger lead **cannot serve the bank**. Its kit has no published interrupt rating (design §6.2, O2), and even a branded mini blade is typically rated around 1 kA DC [I: rev 0.2 used 1,000 A at 32 VDC for the ATC-5, from a distributor listing].
 
@@ -49,7 +61,7 @@ The 5 A mini blade now on the charger lead **cannot serve the bank**. Its kit ha
 | | |
 |---|---|
 | Part | **Littelfuse KLKD005**, 10 × 38 mm, fast-acting, 5 A, 600 V ac/dc |
-| DC interrupting rating | **10 kA (UL 248-19); 50 kA (UL 248-14)** [S: Littelfuse KLKD datasheet, rev. 2022-11-14, p.2, "Specifications"]. Either exceeds 3.6 kA |
+| DC interrupting rating | **10 kA (UL 248-19); 50 kA (UL 248-14)** [S: Littelfuse KLKD datasheet, rev. 2022-11-14, p.2, "Specifications"]. Both are above the 3.6 kA floor; whether they are above the **maximum** depends on O29 (§2.1). Quote 10 kA, the lower figure |
 | Holder | Inline 10 × 38 mm holder rated ≥ 5 A and ≥ the fuse's DC voltage class, with a maker's datasheet (R16) |
 | Location | At the **+ busbar**, as close to the ring lug as the holder allows (design §6.1's rule) |
 
@@ -85,7 +97,7 @@ The charger already sits in the basement on its own circuit (design O21, "owner:
 
 | ID | Change | Proposed text |
 |---|---|---|
-| RQ-5 | Restate | Add: **for the bank, the fuse is the KLKD005 at the + busbar (§2.2), whose 10 kA DC rating exceeds the ≥ 3.6 kA prospective fault current [S; D]** |
+| RQ-5 | Restate | Add: **for the bank, the fuse is the KLKD005 at the + busbar (§2.2), rated 10 kA DC [S]. RQ-5 is met for P2 only once the bank's minimum ohmic resistance is shown ≥ 1.46 mΩ (§2.1, O29).** The ≥ 3.6 kA figure is a lower bound and cannot show it |
 | RQ-7 | None | UPS-only; P2 does not touch the UPS bus |
 | RQ-8 | **Reinstate** (withdrawn in rev 0.3) | Bank charge current is visible to the bank monitor: **P2− lands on the negative busbar, load side of the shunt** [rev 0.2, from the bank wiring summary v1.10 §4.1, §4.7] |
 | RQ-9 / RQ-11 | Restate | "Met by siting" covers the bench. **For P2 the cells are the bank's, in the basement.** Confirm from the bank monitor's DS18B20 history that the bank stays above 32 °F through the coldest month, and record the minimum. No firmware check: HA stays out of the stop path. If the minimum comes within a few degrees of freezing, add a session-start check by hand (§6 step 3) |
@@ -126,7 +138,7 @@ P1 values are V0.8's, unchanged. P2 values marked **PLACEHOLDER** are set from T
 
 ### 4.3 FW-3 and FW-4 on the bank: the start window and the overload stop
 
-**Uncertainty first:** the bank's current at Start below is an estimate, not a measurement. It leaves out the bank's polarisation and the unmeasured contact, fuse and TB2 resistances, all of which lower the current. So these figures are **upper bounds** [I; falsifier: the first P2 session's opening current].
+**Uncertainty first: the figures below are estimates, not bounds** [I; falsifier: the first P2 session's opening current]. Their errors run both ways. The unmeasured contact, fuse and TB2 resistances and the bank's polarisation would lower the current. The 3.73 mΩ DC-IR overstates the bank's ohmic resistance (§2.1), which would raise it. **The only firm bound is the PSU's: ≤ 3.64 A at any pack voltage FW-3 admits** [D, design §4.1].
 
 Current at Start ≈ (VBUS_held − OCV_bank) ÷ R_down, where R_down is everything after the VBUS sense point [D]:
 
@@ -135,6 +147,7 @@ Current at Start ≈ (VBUS_held − OCV_bank) ÷ R_down, where R_down is everyth
 - With VBUS held at 14.432 V [M, S17], **2.0 A needs OCV ≥ 14.432 − 2.0 × R_down = 14.358 V (short lead) or 14.310 V (10 ft)** [D].
 - At OCV 14.30 V: 3.55 A, 3.20 A, 2.16 A for the three R_down values [D]. The first two are near or at the PSU's CC band (2.39–3.64 A [D, design §4.1]), so the PSU, not the bank, sets the current.
 - At OCV 14.39 V: 1.13 A, 1.02 A, 0.69 A [D].
+- **Sensitivity to the bank term:** with the bank's resistance taken as 0, the short lead gives R_down = 33.5 mΩ, and 2.0 A then needs OCV ≥ 14.365 V. At 14.30 V the estimate is 3.9 A, so the PSU's CC limit governs; at 14.39 V it is 1.26 A [D].
 
 **So the overload stop is the live question for P2, not the ceiling.** A bank started low in the window can draw above 2.0 A until its terminal voltage rises. Whether that lasts longer than the cumulative t_ol, 300 s, is T11-P2's first result. For comparison: the LiTime terminated at a **6.48 A** taper at 14.58 V [M, bank repo 08-26 report §3], about C/77 [D: 500 ÷ 6.48 = 77.2]. That was at 150 mV more drive than this PSU gives [D: 14.58 − 14.432].
 
@@ -149,14 +162,15 @@ If T11-P2 shows the overload stop firing at 14.30 V, raise `v_start_min`. **Do n
 
 Two facts change what FW-5 can see:
 
-1. **Five BMSs in parallel.** When one drop-in's BMS cuts, the other four take its share, so the bus current steps down by roughly one battery's share and does not fall to zero [I: equal sharing assumed; falsifier: none from the bus, which cannot see inside the five drop-ins (bank repo standing caveat)]. FW-5's signature (a fall to ~0) therefore fires only if **all five** open or the **charge path** opens: the fuse, a lug or the connector.
+1. **Five BMSs in parallel.** When one drop-in's BMS cuts, the other four take its share, so the bus current steps down by roughly one battery's share and does not fall to zero [I: equal sharing assumed; falsifier: none from the bus, which cannot see inside the five drop-ins (bank repo standing caveat)]. FW-5's signature (a fall to ~0) therefore fires only if the **charge path** opens: the fuse, a lug or the connector. **All five opening is not detected:** see "Limit" below.
 2. **The bank monitor's draw always flows through the charger's shunt during a hold.** The monitor is powered from the busbars [S, bank README, "What is drawing it"]. While the PSU holds the bus above the bank's rest, the PSU supplies the monitor. It draws 7.4 mA at 13.35 V, about 98.8 mW [D: 7.4 mA × 13.35 V], so about **6.85 mA at 14.432 V** [D: 98.8 mW ÷ 14.432 V; I: constant-power buck]. With the path intact, the charger's current therefore never falls below ~6.85 mA. With the path open it reads 0.
 
 So for P2:
 
 - **`bms_i_dead` = 1.0 mA (PLACEHOLDER).** It sits about 6.8× under the monitor floor [D: 6.85 ÷ 1.0] and about 230× above CHARGE's own 0.0043 mA noise [D: 1.0 ÷ 0.0043; noise from design FW-5, rev 0.24]. An intact path cannot read dead, so P1's false-cut problem (design FW-5, S22) does not arise.
 - **`bms_open_max_s` = 30 s (PLACEHOLDER).** P1 waits 300 s because the Cyclenbatt's BMS reconnects on its own after 28 s to more than 122 s [M, design FW-5]. A P2 open is a fuse, a lug or a connector, which never reconnects on its own, so waiting longer buys nothing [I; falsifier: a P2 open that recovers by itself].
-- **Fault text for P2:** "charge path open (fuse / lug / connector), or all five BMSs open". The "BMS trip" pair stays published, because it is still the before-and-after current.
+- **Fault text for P2:** "charge path open (fuse / lug / connector)". The "BMS trip" pair stays published, because it is still the before-and-after current.
+- **Limit: all five BMSs open is not detected.** The busbars and the monitor stay connected, so the charger still carries the monitor's ~6.85 mA, above `bms_i_dead`. The session runs on and credits time at voltage with no battery taking charge, and can end in DONE. **Effect:** no cell is on the charger, so nothing is over-charged and the ceiling still holds; the cost is a session that did nothing, reported as DONE. Five simultaneous opens at 14.43 V would need every drop-in's BMS to trip [I: none has been seen at the LiTime's 14.58 V, falsifier: the bank monitor's history at absorb]. **Candidate fix (O30):** set P2's `bms_i_dead` above the monitor floor, e.g. 10 mA, so the monitor alone reads dead. That is safe only if the cell-side tail stays well above zero through a whole hold, which T11-P2 must show first; otherwise it ends healthy sessions. A report-only cross-check from the bank monitor's shunt (cell-side current ≈ 0) can flag it after the fact, but HA stays out of the stop path.
 - **Not attempted:** detecting one drop-in's cut from its step-down. That would be a new rule with no data behind it. FW-14's windows will show any such steps for analysis after the fact.
 
 ### 4.5 FW-6 on the bank: T_hold and T_max — owner decision D4
@@ -164,23 +178,23 @@ So for P2:
 The Cyclenbatt's 9 h and 10 h came from its own tails (design FW-6) and do not carry over. What is known about the bank:
 
 - The LiTime's own absorb showed **10.7 min of balancing activity**, 183 mV pk-pk [M, bank repo 08-26 report §3, n = 1 charge].
-- Design FW-6's sizing rule applies: hold time = imbalance ÷ bleed rate. Neither is known for the bank. The floor (FW-14, §4.7) is the bleed-rate measurement, with the monitor's draw subtracted.
+- Design FW-6's sizing rule is hold time = imbalance ÷ bleed rate. Neither is known for the bank, and **this hold cannot measure the bleed rate.** The floor less the monitor's draw (FW-14, §4.7) is the aggregate current into five batteries: balancer bleed plus five BMS draws plus self-discharge, plus any cell still charging. It is an upper bound on the bleed [I], and sizing a hold from it would make the hold too short.
 
-**Suggested, not decided:** run the first P2 session at P1's **T_hold 9 h / T_max 10 h**, so the L6 timer setting and the record layout need no change, and size later sessions from that session's floor. L6 must still be set above T_max (design §13, countdown timer row).
+**Suggested, not decided:** run the first P2 session at P1's **T_hold 9 h / T_max 10 h**, so the L6 timer setting and the record layout need no change. Later sessions follow design FW-14's trend reading: the corrected floor should fall session by session and then stop, and where it stops is the residual. That trend, not one session's floor, says whether more holds help. The bank's capacity test is the only check on what they did. L6 must still be set above T_max (design §13, countdown timer row).
 
 ### 4.6 Mis-selected profile
 
 | Selected | Connected | Effect | Verdict |
 |---|---|---|---|
-| P2 | Cyclenbatt | Ceiling 14.58 V (stricter); Start refused below 14.30 V (the Cyclenbatt read 14.354 V 14 h after a DONE [M, design FW-3], so a long rest can refuse Start); FW-5 dead at 1.0 mA, but a Cyclenbatt tail sits under 1 mA after the first hours [M, design §11.1 tails 0.1–0.3 mA], so P2's rule would read a healthy tail as dead | **Safe direction:** a FAULT within ~30 s of the tail falling under 1.0 mA [I] |
+| P2 | Cyclenbatt | Ceiling 14.58 V (stricter); Start refused below 14.30 V (the Cyclenbatt read 14.354 V 14 h after a DONE [M, design FW-3], so a long rest can refuse Start); FW-5 dead at 1.0 mA, armed at 2.0 mA. A Cyclenbatt tail falls through 2 mA to 0.1–0.3 mA [M, design §11.1] gradually, so its last non-dead means drop under 2.0 mA before any block reads under 1.0 mA, and V0.8's arming rule (dead counts only while the larger of the last two non-dead means is ≥ 2 × `bms_i_dead`) **disarms FW-5 for the rest of the session** [D: code read, V0.8 `ref >= BMS_I_ARM`]. Early trips from ≥ 0.1 A are still caught | **Safe direction, with a blind spot:** the session runs to DONE or T_max at the PSU's voltage, under the 14.58 V ceiling and inside RQ-10. A tail-level open, or an O21 dropout, goes unseen; the ceiling, T_max, L6 and the pack's BMS still stand. No FAULT is promised |
 | P1 | Bank | **Ceiling 14.60 V: 20 mV above RQ-13** [D]; FW-5's 300 s open wait; dead at 0.020 mA, which an intact bank path never reaches | **The only hazardous case.** It stays under the LiTime's 14.6 V setpoint and the monitor's 14.80 V, but it breaks RQ-13. D2 (one 14.58 V ceiling) closes it |
 
 ### 4.7 FW-9 and FW-14 on the bank
 
 - **FW-9:** add the **profile** to the session record, and keep a **Sessions Started count per profile**. The "reset during a session" record names the profile, so the owner knows which pack the cut session was on.
-- **FW-14 tail floor:** on P2 it includes the monitor's ~6.85 mA (§4.4). Two ways to remove it, both downstream (FW-14's rule):
+- **FW-14 tail floor:** on P2 it includes the monitor's ~6.85 mA (§4.4). Removing that leaves the **aggregate current into the five batteries**, not a bleed rate (§4.5). Two ways to remove it, both downstream (FW-14's rule):
   1. Subtract a fixed figure measured with the bank monitor's own current at rest.
-  2. **Preferred:** use the bank monitor's shunt as the second instrument. It reads the cell-side current, I_charger − I_monitor [I: from "its return running through the shunt", bank README], so the two INA228s give the monitor's draw by difference, every window. The bank monitor's 2.4 mA shunt-channel offset [M: bank repo `INA228 Monitor/Battery-Bank-Monitor-Commissioning-Report.md`, Tier 2] makes this a cross-check at the milliamp level, not a replacement for the charger's figure.
+  2. **Preferred:** use the bank monitor's shunt as the second instrument. It reads the cell-side current, I_charger − I_monitor [I: from "its return running through the shunt", bank README], so the two INA228s give the monitor's draw by difference, every window. The bank monitor's 2.4 mA shunt-channel offset [M: bank repo `INA228 Monitor/Battery-Bank-Monitor-Commissioning-Report.md`, Tier 2] is 35 % of the 6.85 mA it would measure [D: 2.4 ÷ 6.85], so unless that offset is taken at rest just before the session, this is a rough cross-check, not a replacement for option 1.
 - **Inverter off is a precondition (RQ-14).** Any idle draw on the bus lands in the floor.
 
 ### 4.8 Validation
@@ -245,7 +259,8 @@ Replace "*Withdrawn in rev 0.3*" with:
 | T10 | R_series on the bank lead | It moves the reporting split, not a stop |
 | **T11-P2** | First supervised hold | Sets `v_start_min`, `bms_i_dead`, `bms_open_max_s` and T_hold/T_max for P2; gives the opening current against t_ol (§4.3) and the floor (§4.7) |
 | T15 | Switch failed-on, with the bank connected | The bank's low impedance holds VBUS nearer V_SET than the Cyclenbatt does, which thins FW-13's margin against Ready (design FW-13) |
-| T17 | A real pull of the connector mid-hold | Proves the 30 s open → FAULT (§4.4) |
+| T17a | A real pull of the connector while the current is ≥ `bms_i_from` (0.100 A), early in the hold | Proves the trip path: FAULT on the first dead block, ≤ ~20 s [D: design FW-5, V0.8 `bms_trip = ref >= BMS_I_FROM`], before the open timer |
+| T17b | A real pull from the tail, once the block means are below `bms_i_from` (ideally near the ~6.85 mA floor) | Proves the 30 s open → FAULT (§4.4). If the bank's tail never falls below 0.100 A inside T_max, T17b cannot run on the bank: record that, and rely on the host replay until it can |
 | New: T18 | The profile lock (§4.1) and both mis-selections (§4.6) | On the bench, before the bank |
 
 ---
@@ -259,6 +274,8 @@ Replace "*Withdrawn in rev 0.3*" with:
 | O26 | P2 opening current and time above 2.0 A (§4.3) | **Open: T11-P2** |
 | O27 | Bank monitor FULL CHARGE double event (§5) | **Open: owner decision D3** |
 | O28 | Bank monitor firmware version on the device | **Open.** §0's precondition rests on V1.28 or later running, not only being in the repo |
+| O29 | Bank minimum ohmic resistance, for RQ-5 (§2.1) | **Open. Blocks P2.** Needs ≥ 1.46 mΩ for the KLKD005's 10 kA. From the drop-ins' datasheets or a fast-step measurement |
+| O30 | All five BMSs open is not detected (§4.4) | **Open.** Candidate: P2 `bms_i_dead` above the monitor floor, only if T11-P2 shows the cell-side tail stays clear of zero |
 
 ---
 
@@ -286,7 +303,7 @@ Replace "*Withdrawn in rev 0.3*" with:
 | §9 | FW-2 reinstated; P2 column in FW-3, FW-4, FW-5, FW-6, FW-9, FW-14; mis-selection table |
 | §10.3 | As §6 |
 | §11 | P2 tests (§7) |
-| §12 | O24–O28 |
+| §12 | O24–O30 |
 | §13 | KLKD005; 10 × 38 holder; ring lugs; 16 AWG pigtail; XT60 pairs if D1 = A |
 | §15 | Rev 0.25 row |
 
