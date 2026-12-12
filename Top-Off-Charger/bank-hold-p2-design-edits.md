@@ -78,6 +78,8 @@ The 5 A mini blade now on the charger lead **cannot serve the bank**. Its kit ha
 
 **Never land P2− on a battery − terminal or the battery side of the shunt.** That would hide the charge current from the bank monitor (RQ-8, §3). The pigtail stays installed and capped between sessions.
 
+*(review, O32)* **The + busbar is always live:** there is no main disconnect, only the five drop-ins' 100 A terminal fuses [owner, 2026-12-12]. Landing P2+ on the stud is live work at the full prospective current of §2.1. Fit the pigtail with the KLKD005 **out of its holder**, land P2− first and P2+ last, and use insulated tools. Between sessions, the KLKD005 holder is the pigtail's only isolation point: pull the fuse before any work on the pigtail or the mating interface.
+
 *(review)* "The DROK shunt" means the bank monitor's own shunt: the DROK panel meter is retired [bank repo 08-26 report §7.1], but its 200 A / 75 mV manganin shunt stays in the negative cable, low-side, as the INA228's 375 µΩ shunt [S: bank repo `INA228 Monitor/battery-bank-monitor-wiring-summary-v1_10.md`, header and parts table]. The busbar between battery − and that shunt is the battery side. On a shared stud, seat the heavy cable lugs against the busbar and stack the 16 AWG ring lug on top, so no bank current passes through the small lug.
 
 ### 2.4 Mating interface — owner decision D1
@@ -353,7 +355,7 @@ T_arm must cover the CV phase. That was about 18 min on 07-16 [M, n = 1, bank re
 | O30 | All five BMSs open is not detected (§4.4) | **Open.** Candidate: P2 `bms_i_dead` above the monitor floor, only if T11-P2 shows the cell-side tail stays clear of zero | No: its effect is a wasted session, not a hazard |
 | O31 *(review)* | The start window is 8 to 56 s wide [M, n = 3] (§4.3a) | **Open: owner decision D5**, then §4.8's replay and T19 | Yes: as first written, §6 is refused at Start, and a person cannot meet 8 s |
 | O33 *(review)* | The 93–129 mV steps in VBUS just after the 09-30 and 11-13 stops (§4.3a) | **Open.** A drop-in BMS reconnecting after a cell-overvoltage cutoff, or a balancer [I]. Clamp each drop-in's lead across a stop edge | No, but if it is a BMS cutoff, RQ-13's ceiling needs it before a long hold |
-| O32 *(review)* | Is there a main fuse or disconnect between the batteries and the + busbar, and which side of it is the pigtail's stud on? | **Partly answered (owner, 2026-12-12):** each drop-in has a 100 A terminal-mounted fuse on its positive, so the + busbar, and the pigtail on it, are downstream of five fuses in parallel. Each fuse's resistance adds to its battery's path, which can only raise §2.1's R (helps RQ-5; not counted, part unknown). **Still open:** is there a main disconnect, and is the pigtail stud on its battery side? | No, but §2.3 and §6 need it before they are final |
+| O32 *(review)* | Is there a main fuse or disconnect between the batteries and the + busbar, and which side of it is the pigtail's stud on? | **Answered (owner, 2026-12-12):** each drop-in has a 100 A terminal-mounted fuse on its positive, and there is **no main disconnect** between the batteries and the + busbar. So the + busbar and the pigtail stud are downstream of five fuses in parallel and are always live. Each fuse's resistance adds to its battery's path, which can only raise §2.1's R (helps RQ-5; not counted, part unknown). Consequence in §2.3 | **Closed** |
 | — *(review)* | Firmware V0.9 through the design §9 gate, with §4.8's replay cases | — | **Yes** |
 | — *(review)* | T18 on the bench | — | **Yes** |
 
