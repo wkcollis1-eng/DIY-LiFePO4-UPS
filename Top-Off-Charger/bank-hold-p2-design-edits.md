@@ -3,7 +3,7 @@
 **Applies to:** [`top-off-charger-design.md`](top-off-charger-design.md) rev 0.24 and [`firmware/top-off-charger.yaml`](firmware/top-off-charger.yaml) V0.8.
 **Purpose:** list every edit needed to add back the deferred **500 Ah bank hold** (design §2, "Deferred"), so that the charger can top-off/hold the 12 V 500 Ah bank after a bulk charge on the LiTime 80 A.
 **Status:** **proposed, 2026-12-12. Nothing here is applied.** The design doc, the firmware and the board are unchanged. When the owner accepts these edits (with the decisions in §9), they become design rev 0.25 and a firmware V0.9 draft, gated as usual (design §9, `esp-firmware-validation`).
-**Review, 2026-12-12 (same day):** a check against the bank repo's 2 s data found that the start window §4.3 proposes is open for **about 56 s** after the LiTime stops (§4.3a). As first written, §6 would have been refused at Start every time. §4.3a, §6, D5 and O31 now carry that. Other additions are marked *(review)* where they appear.
+**Review, 2026-12-12 (same day):** a check against the bank monitor's 2 s data (bank repo and InfluxDB) found that the start window §4.3 proposes is open for **8 to 56 s** after the LiTime stops, on three charges (§4.3a). As first written, §6 would have been refused at Start every time, and no hand-off a person can do meets 8 s. §4.3a, §4.8, §6, D5, O31 and O33 now carry that. Other additions are marked *(review)* where they appear.
 **Author:** William Collis (draft prepared with Claude)
 
 Provenance tags follow the design doc's convention: **[M]** measured, **[S]** spec (document + page), **[D]** derived (formula shown), **[I]** inferred (with its falsifier). "Bank repo" means [`Lifepo4-Battery-Banks`](https://github.com/wkcollis1-eng/Lifepo4-Battery-Banks).
@@ -21,8 +21,8 @@ Provenance tags follow the design doc's convention: **[M]** measured, **[S]** sp
 | Bank monitor | Decide how a hold's end is treated by the bank monitor's FULL CHARGE event | §5 |
 | Procedure | §10.3 rewritten | §6 |
 | Tests | P2 runs of T0, T4, T11, T15, T17a, T17b | §7 |
-| Start window | **Measured at about 56 s wide** after the LiTime stops; the session must be set up before the stop edge (owner decision D5) | §4.3a, §6 |
-| Open items | O24–O32 | §8 |
+| Start window | **Measured at 8 to 56 s wide** after the LiTime stops [M, n = 3]; the start must be the firmware's (armed start, owner decision D5) | §4.3a, §6 |
+| Open items | O24–O33 | §8 |
 
 Of rev 0.24 §2's four preconditions for the bank, **one is already met**: the bank report's ledger fix. Bank monitor V1.28 sources SOC from the INA228 CHARGE register with no deadband [S: bank repo `INA228 Monitor/battery-bank-monitor.yaml` header, V1.28 (c)], which is remedy 3 of the 08-26 report's §6.5 [S: bank repo `reports/LiFePO4_Report_2026-08-26.md` §6.5]. Two versions matter, so confirm both before the first P2 session (O28). The ledger precondition needs V1.28 or later on the device. §5's description of the FULL CHARGE events was read from V1.32, so it holds only if the device runs V1.32; on any other version, re-read §5 against that version's YAML. *(review: this paragraph said "V1.32 (or later)" and O28 said "V1.28 or later")* HA does not show which it is: `sensor.battery_bank_monitor_esphome_version` reads "2026.11.2 (config hash 0x7a410d0d, built 2026-12-05 19:52:41 -0500)" [M, HA `/api/states`, 2026-12-12], which is the ESPHome version and the build, not the YAML's V-number.
 
@@ -109,7 +109,7 @@ The charger already sits in the basement on its own circuit (design O21, "owner:
 | RQ-9 / RQ-11 | Restate | "Met by siting" covers the bench. **For P2 the cells are the bank's, in the basement.** Confirm from the bank monitor's DS18B20 history that the bank stays above 32 °F through the coldest month, and record the minimum. No firmware check: HA stays out of the stop path. If the minimum comes within a few degrees of freezing, add a session-start check by hand (§6 step 3). *(review)* The limit to check against is the drop-ins' own minimum charge temperature, read off the same labels as O25. Some makers set it above 32 °F, so 32 °F is a floor, not the limit |
 | RQ-10 | Split | P1: 14.4–14.6 V (Cyclenbatt label). **P2: at or below the lowest "max charge voltage" on the five drop-ins' labels, and at or below 14.58 V** (RQ-13). The labels are not yet read (O25) |
 | **RQ-13** | **New** | **Bank ceiling: raw VBUS ≤ 14.58 V.** Basis: the LiTime's measured peak, 14.5842 V [M, bank repo 08-26 report §3, peak-voltage row], which is below the bank monitor's 14.80 V overvoltage threshold [S, `battery-bank-monitor.yaml` substitutions]. The hold must not exceed what the bank's own charger applies |
-| **RQ-14** | **New** | **The charger is the bank's only source during a session:** the LiTime is unplugged and the inverter is off. Met by procedure (§6). Why: a LiTime left connected that resumes charging at its 14.6 V setpoint [S: bank repo 08-26 report §3; I: that it resumes at all, falsifier: the LiTime manual] would take VBUS past RQ-13 (a FAULT, safe direction) or hold the bank above the PSU so the diode blocks, and an inverter's idle draw would bury FW-14's floor. *(review)* While the PSU holds the bus above the bank, the PSU also serves any inverter load, so an inverter left on with a load takes the PSU into its CC band and FW-4's overload stop. **The unattended moment:** for the whole session (up to T_max plus the set-up of §6) the bank backs up nothing, because the inverter is off. If mains fails, the PSU dies with it, the board loses power, and the session ends as FAULT "reset during a session" on restore (FW-9). The bank is then left as it was, inverter still off, until the owner returns. The owner should decide whether that window is acceptable (D5). Whether the LiTime resumes on its own is partly answered: on 07-16 it delivered nothing for at least 30 min after its stop [M: bank repo `data/ina228/events/charge_2026-07-16_litime_80A.csv`, 2 s rows, current −0.01 A, which is the monitor's draw, and `stasis_ma60_2026-07-16_2026-08-26.csv.gz` falling monotonically through 20:20 UTC; n = 1]. Whether it was still plugged in then is the owner's fact |
+| **RQ-14** | **New** | **The charger is the bank's only source during a session:** the LiTime is unplugged and the inverter is off. Met by procedure (§6). *(review)* With D5 = B the LiTime is unplugged just after Start, not before it (§4.3a). Why: a LiTime left connected that resumes charging at its 14.6 V setpoint [S: bank repo 08-26 report §3; I: that it resumes at all, falsifier: the LiTime manual] would take VBUS past RQ-13 (a FAULT, safe direction) or hold the bank above the PSU so the diode blocks, and an inverter's idle draw would bury FW-14's floor. *(review)* While the PSU holds the bus above the bank, the PSU also serves any inverter load, so an inverter left on with a load takes the PSU into its CC band and FW-4's overload stop. **The unattended moment:** for the whole session (up to T_max plus the set-up of §6) the bank backs up nothing, because the inverter is off. If mains fails, the PSU dies with it, the board loses power, and the session ends as FAULT "reset during a session" on restore (FW-9). The bank is then left as it was, inverter still off, until the owner returns. The owner should decide whether that window is acceptable (D5). Whether the LiTime resumes on its own is partly answered: after each of three stops it delivered nothing for 40 to 69 min, to the end of the data read [M, n = 3, §4.3a: current −0.01 to −0.03 A, which is the monitor's draw]. Whether it was still plugged in then is the owner's fact |
 
 ---
 
@@ -164,42 +164,61 @@ Current at Start ≈ (VBUS_held − OCV_bank) ÷ R_down, where R_down is everyth
 
 If T11-P2 shows the overload stop firing at 14.30 V, raise `v_start_min`. **Do not raise `t_ol_s` for P2:** RQ-12 is the PSU's own rating [S, HDR-30-SPEC p.2].
 
-### 4.3a The start window is open for about 56 s *(review, 2026-12-12)*
+### 4.3a The start window is open for 8 to 56 s *(review, 2026-12-12)*
 
-**[M], n = 1 charge**, bank monitor VBUS and current, 2 s rows: bank repo `data/ina228/events/charge_2026-07-16_litime_80A.csv`, with `data/ina228/stasis_ma60_2026-07-16_2026-08-26.csv.gz` (1-min means) for the later points. Time is from the LiTime's stop edge. The last charging row is 19:50:52.289 UTC (6.367 A, 14.5842 V), and the first row after it is 19:50:54.299 (−0.027 A), so each time below is ± 2 s.
+**[M], n = 3 charges**, bank monitor VBUS and current. Sources:
+- 07-16: 2 s rows in bank repo `data/ina228/events/charge_2026-07-16_litime_80A.csv`, with `data/ina228/stasis_ma60_2026-07-16_2026-08-26.csv.gz` (1-min means) for the later points.
+- 09-30 and 11-13: InfluxDB, read through the owner's Grafana dashboard *Battery Bank - updated* (panels Voltage, Current and Temperature) on 2026-12-12, in 1 s buckets of the monitor's 2 s change-only rows.
+- *Calibration:* the same read of 07-16 gives exactly the CSV's crossings below, and 14.068 V at 10 min. The HA history export holds only hourly means before 2026-11-28; its 07-16 means match the CSV time-weighted (61.31 A and 54.06 A [D]), so the clocks agree.
 
-| VBUS falls through | UTC | After the stop |
-|---|---|---|
-| 14.40 V (`v_start_max`) | 19:51:38.4 (14.3992 V) | 44–46 s |
-| 14.30 V (P2 `v_start_min`) | 19:52:34.4 (14.2979 V) | 100–102 s |
-| 14.20 V | 19:54:20.6 (14.1988 V) | 206–208 s |
-| — | 1-min mean, 20:01 | 14.067 V at about 10 min |
-| — | 1-min mean, 20:20 | 14.008 V at about 29 min |
+Time is measured from the stop edge, the first row under 0.5 A after the LiTime stops. Rows are about 2 s apart, so each time is ± 2 s.
 
-So the 14.30–14.40 V window is open for **54–58 s** [D: 100.1 − 46.1 and 102.1 − 44.1], and VBUS falls through it at about **1.8 mV/s** [D: 0.10 V ÷ 56 s]. The bank report's two-exponential fit says the same from the other end: its value at the stop edge is already 14.085 V [D: 13.3042 + 0.1699 + 0.6105, bank repo 08-26 report §5.1], because the fit's 1-min means do not resolve these first minutes.
+| | 07-16 | 09-30 | 11-13 |
+|---|---|---|---|
+| Stop edge, UTC | 19:50:54 | 20:49:35 | 16:30:22 |
+| Last charging row | 6.367 A, 14.5842 V | 7.130 A, 14.5846 V | 6.289 A, 14.5811 V |
+| Current 5 min before the stop | 27.2 A | 78.7 A (13.78 V, still in bulk) | 17.0 A |
+| First row ≥ 14.55 V before the stop | 110 s | 12 s | 222 s |
+| Below 14.40 V (`v_start_max`) | 44 s | 6 s | 42 s |
+| Below 14.30 V (P2 `v_start_min`) | 100 s | 14 s | 50 s |
+| **Window, 14.40 → 14.30 V** | **56 s** | **8 s** | **8 s** |
+| Below 14.20 V | 204 s | 44 s | 102 s |
+| VBUS 10 min after the stop | 14.068 V | 13.948 V | 13.945 V |
+| Largest 2 s fall in the first 15 min | 17 mV | **129 mV** (+4 to +6 s) | **49 mV** (+48 to +50 s; 93 mV over +46 to +50 s) |
+| Battery Pack temperature | 70.6–72.7 °F | 67.2–69.1 °F | 61.9–63.4 °F |
+| Current back above 0.5 A afterwards | none in 69 min | none in 40 min | none in 59 min |
 
-**Limits.** One charge, in July, with the pack at 68–70 °F [bank report §5.1], on the bank monitor's INA228, not the charger's. The offset between the two instruments' VBUS is unmeasured (T0-P2, §7). A cold bank, or a charge that ends at a different taper, may relax at a different rate. **There have been two later LiTime charges, and neither has sub-minute data here.** The owner's HA history export of the bank monitor's current and voltage, 2026-07-14 to 2026-12-12, holds only hourly statistics up to 2026-11-28 09:00 UTC, then raw rows. It shows three charge hours with a mean above 5 A [M, HA long-term statistics, one row per hour]: 2026-07-16 (this charge), 2026-09-30 (mean 53.4 A over 20:00–21:00 UTC) and 2026-11-13 (28.4 A over 16:00–17:00 UTC). The raw rows hold none: 0 rows above 5 A from 11-28 to 12-12 [M, 49,860 rows]. An hourly mean cannot resolve a 56 s window.
+So the window was **8 to 56 s** wide [M, n = 3], and nothing in three charges lets it be predicted. The bank report's two-exponential fit agrees that the window is short: its value at the stop edge is already 14.085 V [D: 13.3042 + 0.1699 + 0.6105, bank repo 08-26 report §5.1], because 1-min means do not resolve these first minutes.
 
-*Cross-check of the clock* [D]: time-weighting this CSV into UTC hours gives 61.31 A for 18:00–19:00 and 54.06 A for 19:00–20:00. The export gives 61.31 and 54.06, labelled 19:00 and 20:00. So the export labels each hour by its end; the CSV is the same series on the same UTC clock, and the stop edge above stands. Raw rows for 09-30 and 11-13 may still be in InfluxDB, which was not read for this review. They would make n = 3 before T19.
+The LiTime stopped at 6.3 to 7.1 A each time, but after 12 s to 222 s above 14.55 V. The stop looks like a current threshold, not a timed absorption [I; falsifier: a later stop above 8 A, or one after a fixed time whatever the current].
+
+**The steps are not relaxation.** On 09-30 and 11-13, VBUS fell 93–129 mV within 2–4 s, with the bank shunt reading only the monitor's draw (−0.025 A). Something inside the bank changed state. Candidates [I]:
+- a drop-in's BMS reconnecting after a cell-overvoltage cutoff, with the other four charging it through the busbars, which the bank shunt cannot see;
+- a balancer switching.
+
+*Falsifier:* clamp-meter readings on each drop-in's own lead across a stop edge. Current flowing between drop-ins at the step supports the first candidate; none rules it out. This is O33. If it is a BMS cutoff, the LiTime's 14.58 V peak is already tripping a cell, and RQ-13's ceiling and the §4.4 BMS-trip discussion both need it.
+
+**Limits.** Three charges, at 62–73 °F, all on the bank monitor's INA228, not the charger's. The offset between the two instruments' VBUS is unmeasured (T0-P2, §7). The raw rows end 2026-11-28 in HA's recorder; the Influx rows were read through a dashboard query, whose own aggregation is unknown, but they reproduce the 07-16 CSV exactly.
 
 **What it changes:**
 
-1. **§6 as first written is refused at Start.** Unplugging the LiTime, checking the temperature, mating, setting the timer and selecting P2 takes minutes. By 3.5 min the bank is under 14.20 V, and FW-3 refuses below 14.30 V. The bank only falls further, so "wait until VBUS is inside the window" never ends.
-2. **Lowering `v_start_min` to what a slow set-up reaches is not a fix.** At 10 min (about 14.07 V), §4.3's static estimate is 9.8 A [D: (14.432 − 14.067) ÷ 0.0372], so the PSU sits in its CC band for as long as the bank takes to recover, against the 300 s cumulative `t_ol_s`. Nothing measured bounds that time.
-3. **§4.3's current model does not fit a relaxing bank.** (VBUS − OCV) ÷ R_down treats the OCV as fixed. In the window it is falling at 1.8 mV/s, and the current after Start is set by the charge the bank takes to stop that relaxation, which this model does not contain [I; falsifier: T11-P2's opening current and its first 5 min matching the static estimate within §4.3's spread].
+1. **§6 as first written is refused at Start.** Unplugging the LiTime, checking the temperature, mating, setting the timer and selecting P2 takes minutes. By 3.5 min the bank was under 14.20 V on all three charges, and FW-3 refuses below 14.30 V. The bank only falls further, so "wait until VBUS is inside the window" never ends.
+2. **A person cannot meet the window.** Even set up in advance, a Start pressed after the unplug has 8 s (09-30, 11-13). Raising `v_start_max` to about 14.55 V moves the opening to the stop edge, but VBUS was under 14.30 V by 14 s on 09-30 [M]. A design that works only when someone reacts within 14 s fails the "no help coming" test.
+3. **Lowering `v_start_min` to what a slow set-up reaches is not a fix.** At 10 min (13.95–14.07 V), §4.3's static estimate is 9.8–13.1 A [D: (14.432 − 14.068) ÷ 0.0372 and (14.432 − 13.945) ÷ 0.0372]. The PSU then sits in its CC band for as long as the bank takes to recover, against the 300 s cumulative `t_ol_s`. Nothing measured bounds that time.
+4. **§4.3's current model does not fit a relaxing bank.** (VBUS − OCV) ÷ R_down treats the OCV as fixed. In the window it is falling, and on two of three charges it fell in a step. The current after Start is set by the charge the bank takes to stop that relaxation, which this model does not contain [I; falsifier: T11-P2's opening current and its first 5 min matching the static estimate within §4.3's spread].
 
-**So the session must be set up before the stop edge, not after it.** The options are owner decision D5 (§9):
+**So the start must be the firmware's, not a person's.** The options are owner decision D5 (§9):
 
 | | What | Cost |
 |---|---|---|
-| A | **Attended hand-off.** During the LiTime's CV phase (on 07-16, CV entry 14.20 V at about 80 min, stop at 97.7 min [M, bank report §3]), mate the charger, power it, select P2, and leave it in IDLE. At the stop edge, which shows on the bank monitor as the current falling from about 6.5 A to about 0 A, unplug the LiTime. Press Start when the LED shows Ready | A person at the charger for a window of about 1 min at a moment set by the LiTime's taper. L6's margin must cover the CV wait (about 18 min on 07-16 [D: 97.7 − 80]) |
-| A2 | As A, plus **P2 `v_start_max` raised to about 14.55 V**, so Start is accepted straight after the unplug, while the bank is still above the PSU. The ideal diode blocks, current is 0, and the PSU picks up the bank as it relaxes through V_SET, with no step. FW-5 does not count the opening 0 A, because nothing has armed it yet [D: V0.8 arming rule, §4.6] | The press window grows to about 100 s. The time at voltage credited before the PSU takes over (under 1 min) is slightly overstated [I; falsifier: T11-P2's first minute]. The ceiling stays at 14.58 V, so a Start pressed before the LiTime has stopped (14.5842 V peak) can FAULT, in the safe direction |
-| B | **Armed start (new FW-3 mode).** In P2, an Arm command while VBUS is above `v_start_max`; the firmware starts itself on the first tick below it, provided VBUS was above it for N s before (a falling edge out of a charge) | Takes the person out of the window. But the LiTime is still plugged in at Start, so RQ-14 becomes "the LiTime has terminated and does not resume", with the 14.58 V ceiling as the backstop. A new rule with no data behind it: needs its own replay cases |
+| A | **Attended hand-off.** Set up during the LiTime's CV phase, leave the charger in IDLE, unplug the LiTime at the stop edge, press Start on Ready | **Fails on the data**: 8 s on two of three charges [M] |
+| A2 | As A, with P2 `v_start_max` raised to about 14.55 V | **Fails on the data**: 14 s from the stop edge to under 14.30 V on 09-30 [M] |
+| B | **Armed start (new FW-3 mode).** In P2, an Arm command while VBUS is above `v_start_max`. The firmware starts itself on the first tick at or below `v_start_max` (and at or above `v_start_min`), provided VBUS was above `v_start_max` for N s before it: a falling edge out of a charge. The control tick is 500 ms [S: `firmware/top-off-charger.yaml`, line 64 comment], against a shortest measured window of 8 ± 2 s. With no edge inside T_arm, the arm lapses to IDLE | The LiTime is still plugged in at Start. RQ-14 becomes "the LiTime has terminated and does not resume; unplug it after Start", with the 14.58 V ceiling as the backstop. It did not resume on any of three charges, in 40 to 69 min [M]. A new rule with no data behind it from the charger itself: needs its own replay cases, built from these three edges (§4.8). A step like 09-30's can carry VBUS from above 14.40 V to 14.34 V in one 2 s row; at a 500 ms tick it still lands inside the window |
 | C | Lower `v_start_min` and accept CC operation | Breaks RQ-12's intent. Not recommended |
 
-**Recommended, not decided: A2 for the first sessions,** with T11-P2 measuring the real opening current. B only if A2 turns out to be impractical.
+**Recommended, not decided: B.** A and A2 are kept only to record why they fail. Replay the three edges above through the armed-start logic before writing V0.9 (§4.8).
 
-**A precondition that A, A2 and B share:** the charger in IDLE (switch OFF) stays mated to a bus the LiTime is driving at up to 14.58 V and 80 A. Before the first attempt, check this against design §6 and §7: the reverse blocking of the #5382 and #2814, the INA228's VBUS rating, and whether anything on the board is fed from the battery side. Until then it is unconfirmed.
+**A precondition that B shares with A and A2:** the charger in IDLE (switch OFF) stays mated to a bus the LiTime is driving at up to 14.58 V and 80 A. Before the first attempt, check this against design §6 and §7: the reverse blocking of the #5382 and #2814, the INA228's VBUS rating, and whether anything on the board is fed from the battery side. Until then it is unconfirmed.
 
 ### 4.4 FW-5 on the bank: an open-path detector, not a BMS-trip detector
 
@@ -250,6 +269,7 @@ Unchanged gate (design §9): `esp-firmware-validation`, then a host replay. P2 a
 - A 1.0 mA dead floor with a 6.85 mA intact level.
 - A 30 s open → FAULT.
 - A reset during a P2 session → FAULT "reset during a session", with the profile recorded.
+- *(review, if D5 = B)* The three stop edges of §4.3a as recorded VBUS traces: armed start must start on each, inside 14.30–14.40 V, including 09-30's 129 mV step. Also: no edge within T_arm → back to IDLE; VBUS entering the window from below (a rested bank) → no start; Start while VBUS is above 14.58 V → FAULT, as now.
 
 ---
 
@@ -283,18 +303,19 @@ Replace "*Withdrawn in rev 0.3*" with:
 
 ### 10.3 Bank (P2)
 
-*(review: re-ordered for §4.3a. The start window is open for about 56 s after the LiTime stops, so everything except the unplug and Start happens before the stop edge. Written for D5 = A or A2; B would change steps 7 and 8.)*
+*(review: re-ordered for §4.3a. The start window is open for 8 to 56 s after the LiTime stops [M, n = 3], so the person sets up before the stop edge and the firmware starts itself on it. Written for D5 = B. If D5 is not B, P2 has no workable procedure on this evidence.)*
 
 1. **Bulk on the LiTime.** Never use this charger for bulk: from 100 Ah down it could take up to 42 h [D, rev 0.2: 100 Ah ÷ 2.39 A], and the PSU would run in overload throughout (RQ-12).
-2. **Plan for the inverter to be off by step 7** (RQ-14); switching it off later rather than now shortens the backup gap. Check the bank temperature on the bank monitor's DS18B20 against RQ-9.
+2. Check the bank temperature on the bank monitor's DS18B20 against RQ-9.
 3. **When the LiTime reaches CV** (the bank monitor's Absorption Phase turns on; on 07-16 that came about 18 min before the stop [M, bank report §3]): countdown timer **OFF** (AC dead). Mate the charger to the bank pigtail (§2.4). With option A, the keyed connector sets polarity; check the pigtail's capped end before the first use.
-4. Set the timer to T_max, plus the remaining CV time, plus a margin, and switch it on. The board boots **OFF**, in P1.
-5. Select **P2**. The charger stays in IDLE. The LED does not show Ready yet, because VBUS is above `v_start_max` (§4.3a, precondition).
-6. **Watch for the stop edge** on the bank monitor: current from about 6.5 A to about 0 A.
-7. **At the stop edge, unplug the LiTime** (RQ-14).
-8. **Press Start** as soon as the LED shows **Ready to charge**. With A, that is within about 56 s; with A2, within about 100 s (§4.3a). If the window is missed, Start is refused. Do not wait for VBUS to come back: it only falls. Unmate, and treat this LiTime charge as the bank's normal full charge.
-9. The session ends by itself, in **Done** or **Fault**. Set the timer **OFF**, then unmate. Cap the pigtail.
-10. Reconnect the bank's normal charging and backup arrangement, and switch the inverter back on (RQ-14's backup window ends here).
+4. Set the timer to T_arm, plus T_max, plus a margin, and switch it on. The board boots **OFF**, in P1.
+5. **Switch the inverter off** (RQ-14). The backup gap starts here, at the CV phase, not at the stop edge.
+6. Select **P2** and **Arm**. VBUS is above `v_start_max`, so the charger waits for the falling edge. If VBUS is already below 14.40 V, the LiTime has stopped and the window has passed: Arm is refused. Unmate, and treat this LiTime charge as the bank's normal full charge.
+7. **The charger starts itself at the stop edge** (§4.3a, armed start). Once the LED shows Charging, unplug the LiTime. There is no hurry: on three charges it did not resume in 40 to 69 min [M]. If no edge comes within T_arm, the charger returns to IDLE: unmate.
+8. The session ends by itself, in **Done** or **Fault**. Set the timer **OFF**, then unmate. Cap the pigtail.
+9. Reconnect the bank's normal charging and backup arrangement, and switch the inverter back on (RQ-14's backup gap ends here).
+
+T_arm must cover the CV phase. That was about 18 min on 07-16 [M, n = 1, bank report §3]; 30 min is a starting figure [I; falsifier: the bank monitor's Absorption Phase durations on the next charges].
 
 **What the hold cannot show:** whether cells inside the five drop-ins balance. The bus cannot see inside them, which is the bank study's standing caveat.
 
@@ -313,7 +334,7 @@ Replace "*Withdrawn in rev 0.3*" with:
 | T17a | A real pull of the connector while the current is ≥ `bms_i_from` (0.100 A), early in the hold | Proves the trip path: FAULT on the first dead block, ≤ ~20 s [D: design FW-5, V0.8 `bms_trip = ref >= BMS_I_FROM`], before the open timer |
 | T17b | A real pull from the tail, once the block means are below `bms_i_from` (ideally near the ~6.85 mA floor) | Proves the 30 s open → FAULT (§4.4). If the bank's tail never falls below 0.100 A inside T_max, T17b cannot run on the bank: record that, and rely on the host replay until it can |
 | New: T18 | The profile lock (§4.1) and both mis-selections (§4.6) | On the bench, before the bank |
-| New: T19 *(review)* | A dry run of §6 steps 3–8 on one real LiTime charge, with the charger left in IDLE (no Start): time the steps, and log the stop edge and the window on both instruments | Shows whether the window can be met in person (D5 = A or A2) before a session depends on it, and adds n to §4.3a |
+| New: T19 *(review)* | A dry run of §6 steps 3–7 on one real LiTime charge with V0.9, the switch held OFF by a test build that logs "would start" instead of starting: log the stop edge on both instruments | Shows that the armed start fires on a real edge, and where, before a session depends on it. Adds a fourth edge to §4.3a, the first on the charger's own INA228 |
 
 ---
 
@@ -328,7 +349,8 @@ Replace "*Withdrawn in rev 0.3*" with:
 | O28 | Bank monitor firmware version on the device | **Open.** §0's precondition rests on V1.28 or later running, not only being in the repo. *(review)* §5 rests on V1.32 itself (§0). HA's ESPHome version sensor does not give the V-number | Yes |
 | O29 | Bank minimum ohmic resistance, for RQ-5 (§2.1) | **Open. Blocks P2.** Needs ≥ 1.46 mΩ for the KLKD005's 10 kA. From the drop-ins' datasheets or a fast-step measurement | **Yes** |
 | O30 | All five BMSs open is not detected (§4.4) | **Open.** Candidate: P2 `bms_i_dead` above the monitor floor, only if T11-P2 shows the cell-side tail stays clear of zero | No: its effect is a wasted session, not a hazard |
-| O31 *(review)* | The start window is about 56 s wide (§4.3a) | **Open: owner decision D5**, then T19 | Yes: as first written, §6 is refused at Start |
+| O31 *(review)* | The start window is 8 to 56 s wide [M, n = 3] (§4.3a) | **Open: owner decision D5**, then §4.8's replay and T19 | Yes: as first written, §6 is refused at Start, and a person cannot meet 8 s |
+| O33 *(review)* | The 93–129 mV steps in VBUS just after the 09-30 and 11-13 stops (§4.3a) | **Open.** A drop-in BMS reconnecting after a cell-overvoltage cutoff, or a balancer [I]. Clamp each drop-in's lead across a stop edge | No, but if it is a BMS cutoff, RQ-13's ceiling needs it before a long hold |
 | O32 *(review)* | Is there a main fuse or disconnect between the batteries and the + busbar, and which side of it is the pigtail's stud on? | **Open: owner's fact.** If the stud is on the batteries' side, opening the disconnect does not isolate the pigtail. If it is downstream, the main fuse's resistance adds to R in §2.1 (only helps) | No, but §2.3 and §6 need it before they are final |
 | — *(review)* | Firmware V0.9 through the design §9 gate, with §4.8's replay cases | — | **Yes** |
 | — *(review)* | T18 on the bench | — | **Yes** |
@@ -343,7 +365,7 @@ Replace "*Withdrawn in rev 0.3*" with:
 | D2 | One 14.58 V ceiling for both profiles, or 14.60 V for P1 and 14.58 V for P2 | One ceiling: it closes the only hazardous mis-selection |
 | D3 | Bank monitor FULL CHARGE handling (A, B or C) | A, until the first sessions are in |
 | D4 | First P2 session's T_hold / T_max | 9 h / 10 h, as P1 |
-| D5 *(review)* | How Start meets the about-56 s window (§4.3a): attended hand-off (A), A with a raised P2 `v_start_max` (A2), firmware armed start (B), or lower `v_start_min` (C). Includes accepting RQ-14's backup gap | A2, until T19 and T11-P2 are in |
+| D5 *(review)* | How Start meets the 8–56 s window (§4.3a): attended hand-off (A), A with a raised P2 `v_start_max` (A2), firmware armed start (B), or lower `v_start_min` (C). Includes accepting RQ-14's backup gap, which with B starts at the CV phase | B. A and A2 fail on the 09-30 and 11-13 data |
 
 ---
 
@@ -357,10 +379,10 @@ Replace "*Withdrawn in rev 0.3*" with:
 | §5.3 | Add the bank pigtail rows and the interface from D1 |
 | §6.2 | Add the bank column: KLKD005 [S], ≥ 3.6 kA [D]; R13 correction to rev 0.2's [I] |
 | §8 | L7 for P2 is "five drop-in BMSs, each guarding only its own battery"; L8 for P2 is the KLKD005 |
-| §9 | FW-2 reinstated; P2 column in FW-3, FW-4, FW-5, FW-6, FW-9, FW-14; mis-selection table; the start window from D5 (§4.3a) |
+| §9 | FW-2 reinstated; P2 column in FW-3, FW-4, FW-5, FW-6, FW-9, FW-14; mis-selection table; the armed start from D5 (§4.3a) |
 | §10.3 | As §6 |
 | §11 | P2 tests (§7), with T0-P2 and T19 *(review)* |
-| §12 | O24–O32 |
+| §12 | O24–O33 |
 | §13 | KLKD005; 10 × 38 holder; ring lugs; 16 AWG pigtail; XT60 pairs if D1 = A |
 | §15 | Rev 0.25 row |
 
@@ -370,5 +392,5 @@ Replace "*Withdrawn in rev 0.3*" with:
 
 - This repo: [`top-off-charger-design.md`](top-off-charger-design.md) rev 0.24 (§2, §3, §4.1, §6, §8, §9, §10, §11, O21); [`firmware/top-off-charger.yaml`](firmware/top-off-charger.yaml) V0.8 (substitutions); `CHANGELOG.md` (S17's 14.4322 V).
 - Bank repo, `Lifepo4-Battery-Banks`: commit `680caed`, `Top-Off Charger/top-off-charger-design.md` rev 0.2 (§5.2, §6.2, §6.3, FW-2, FW-6, FW-7, §10.3); `README.md` (3.73 mΩ DC-IR; 7.4 mA monitor draw at 13.35 V; the monitor powered from the busbars with its return through the shunt); `reports/LiFePO4_Report_2026-08-26.md` §3 (14.5842 V peak, 6.48 A taper, 10.7 min of balancing activity) and §6.5 (ledger remedies); `INA228 Monitor/Battery-Bank-Monitor-Commissioning-Report.md` Tier 2 (2.4 mA offset); `INA228 Monitor/battery-bank-monitor.yaml` V1.32 (header V1.28; `charge_threshold_a`, `full_charge_v_min`, `anchor_taper_max_a`, `overvoltage_threshold`; `is_charging` and `Absorption Phase`).
-- *(review)* Bank repo `data/ina228/events/charge_2026-07-16_litime_80A.csv` (2 s rows to 19:54:58 UTC) and `data/ina228/stasis_ma60_2026-07-16_2026-08-26.csv.gz` (1-min means), read 2026-12-12 for §4.3a; bank repo `INA228 Monitor/battery-bank-monitor-wiring-summary-v1_10.md` (the DROK shunt kept as the monitor's shunt); HA `/api/states` and `/api/history` on 2026-12-12 (ESPHome version sensor; no LiTime charge from 11-28 to 12-12).
+- *(review)* Bank repo `data/ina228/events/charge_2026-07-16_litime_80A.csv` (2 s rows to 19:54:58 UTC) and `data/ina228/stasis_ma60_2026-07-16_2026-08-26.csv.gz` (1-min means), read 2026-12-12 for §4.3a; the owner's Grafana dashboard *Battery Bank - updated* (InfluxDB; panels Voltage, Current, Temperature), read 2026-12-12 for the 07-16, 09-30 and 11-13 stop edges; bank repo `INA228 Monitor/battery-bank-monitor-wiring-summary-v1_10.md` (the DROK shunt kept as the monitor's shunt); HA `/api/states` and `/api/history` on 2026-12-12 (ESPHome version sensor; no LiTime charge from 11-28 to 12-12).
 - Littelfuse, *KLKD Series Midget 10x38mm Fuses* datasheet, revised 2022-11-14, p.2 (interrupting ratings), via [Mouser](https://www.mouser.com/datasheet/2/240/KLKD_Datasheet-3311512.pdf), read 2026-12-12.
