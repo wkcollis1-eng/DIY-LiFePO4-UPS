@@ -5,6 +5,7 @@
 **Status:** **proposed, 2026-12-12. Nothing here is applied.** The design doc, the firmware and the board are unchanged. When the owner accepts these edits (with the decisions in §9), they become design rev 0.25 and a firmware V0.9 draft, gated as usual (design §9, `esp-firmware-validation`).
 **Review, 2026-12-12 (same day):** a check against the bank monitor's 2 s data (bank repo and InfluxDB) found that the start window §4.3 proposes is open for **8 to 56 s** after the LiTime stops, on three charges (§4.3a). As first written, §6 would have been refused at Start every time, and no hand-off a person can do meets 8 s. §4.3a, §4.8, §6, D5, O31 and O33 now carry that. Other additions are marked *(review)* where they appear.
 **Second review, 2026-12-12:** a direct read of the raw InfluxDB rows for the same three charges found that **in CV the bank's bus voltage is the LiTime's source line**, V = intercept − R × I, with the intercept at 14.618–14.629 V and R at 5.42–6.36 mΩ [M, n = 3, §4.3a]. So the 14.58 V peak is that line at the cutoff current, not a voltage the bank chose, and the bank repo's "183 mV pk-pk balancing" above 14.4 V is mostly the current's taper times R [D]. During the taper the current also steps up by 7–14 A about once a minute, starting near 14.52 V [M, n = 2 charges]: candidate, a drop-in's BMS cycling on a cell overvoltage [I] (O33). On 09-30 the CV phase lasted about 2 min, not 18. RQ-13, §4.3, §4.3a, §4.4, §4.5, §6, T11-P2, O33 and §11 carry this, marked *(review 2)*.
+**Decisions, 2026-12-13 (owner):** D1 = A, D2 = one 14.58 V ceiling, D3 = A, D4 = 9 h / 10 h for the first session with a 24 h ceiling, D5 = B (§9). D4 was reworked before it was decided: the 10 Ah pack never reached a tail floor in repeated holds (owner; design §11.1–11.2), so the suggestion that the tail trend set later hold lengths is withdrawn (§4.5). The decisions are recorded here only. The design doc, the firmware and the board are still unchanged, and the blocking items in §8 still block.
 **Author:** William Collis (draft prepared with Claude)
 
 Provenance tags follow the design doc's convention: **[M]** measured, **[S]** spec (document + page), **[D]** derived (formula shown), **[I]** inferred (with its falsifier). "Bank repo" means [`Lifepo4-Battery-Banks`](https://github.com/wkcollis1-eng/Lifepo4-Battery-Banks).
@@ -23,7 +24,7 @@ Provenance tags follow the design doc's convention: **[M]** measured, **[S]** sp
 | Procedure | §10.3 rewritten | §6 |
 | Tests | P2 runs of T0, T4, T11, T15, T17a, T17b | §7 |
 | Start window | **Measured at 8 to 56 s wide** after the LiTime stops [M, n = 3]; the start must be the firmware's (armed start, owner decision D5) | §4.3a, §6 |
-| Open items | O24–O33 | §8 |
+| Open items | O24–O34 | §8 |
 
 Of rev 0.24 §2's four preconditions for the bank, **one is already met**: the bank report's ledger fix. Bank monitor V1.28 sources SOC from the INA228 CHARGE register with no deadband [S: bank repo `INA228 Monitor/battery-bank-monitor.yaml` header, V1.28 (c)], which is remedy 3 of the 08-26 report's §6.5 [S: bank repo `reports/LiFePO4_Report_2026-08-26.md` §6.5]. Two versions matter, so confirm both before the first P2 session (O28). The ledger precondition needs V1.28 or later on the device. §5's description of the FULL CHARGE events was read from V1.32, so it holds only if the device runs V1.32; on any other version, re-read §5 against that version's YAML. *(review: this paragraph said "V1.32 (or later)" and O28 said "V1.28 or later")* HA does not show which it is: `sensor.battery_bank_monitor_esphome_version` reads "2026.11.2 (config hash 0x7a410d0d, built 2026-12-05 19:52:41 -0500)" [M, HA `/api/states`, 2026-12-12], which is the ESPHome version and the build, not the YAML's V-number.
 
@@ -137,7 +138,7 @@ P1 values are V0.8's, unchanged. P2 values marked **PLACEHOLDER** are set from T
 | `v_hold` | FW-6 | 14.38 | 14.38 | As P1; recheck at T11-P2 against the bank's tail drop |
 | `i_max` | FW-4 | 5.0 | 5.0 | §1 |
 | `i_overload`, `t_ol_s` | FW-4 | 2.0 A, 300 s | 2.0 A, 300 s | RQ-12 is the PSU's, so it does not change with the battery |
-| `t_hold_s`, `t_max_s` | FW-6, FW-4 | 9 h, 10 h | **Owner decision D4** | §4.5 |
+| `t_hold_s`, `t_max_s` | FW-6, FW-4 | 9 h, 10 h | **9 h, 10 h** for the first session; no P2 session beyond a 24 h T_max | D4, owner 2026-12-13 (§4.5) |
 | `bms_i_from` | FW-5 | 0.100 A | 0.100 A | §4.4 |
 | `bms_i_dead` | FW-5 | 0.020 mA | **1.0 mA PLACEHOLDER** | §4.4 |
 | `bms_open_max_s` | FW-5 | 300 s | **30 s PLACEHOLDER** | §4.4 |
@@ -254,7 +255,21 @@ The Cyclenbatt's 9 h and 10 h came from its own tails (design FW-6) and do not c
 - Design FW-6's sizing rule is hold time = imbalance ÷ bleed rate. Neither is known for the bank, and **this hold cannot measure the bleed rate.** The floor less the monitor's draw (FW-14, §4.7) is the aggregate current into five batteries: balancer bleed plus five BMS draws plus self-discharge, plus any cell still charging. It is an upper bound on the bleed [I; falsifier: a corrected floor below the five BMSs' published standby draw combined, which would mean another term is negative], and sizing a hold from it would make the hold too short.
 - *(review)* **The hold may sit below the drop-ins' balance threshold.** The bank report places the LiTime's 10.7 min of balancing activity "above 14.4 V" [M, bank repo 08-26 report Figure 3 caption]. The hold's VBUS is 14.432 V at the charger, and lower at the bank by the lead's IR drop, so at most about 32 mV above that level [D: 14.432 − 14.40]. Each drop-in's balance-start voltage is a maker's figure (O25). If it is above the hold, the hold balances nothing however long it runs, and D4 is moot. *(review 2)* The "above 14.4 V" location rests on the 183 mV figure above, which is mostly the taper times R, so no balance threshold has been measured. O25's labels are now the only source. This leaves the point unsupported, not refuted.
 
-**Suggested, not decided:** run the first P2 session at P1's **T_hold 9 h / T_max 10 h**, so the L6 timer setting and the record layout need no change. Later sessions follow design FW-14's trend reading: the corrected floor should fall session by session and then stop, and where it stops is the residual. That trend, not one session's floor, says whether more holds help. The bank's capacity test is the only check on what they did. L6 must still be set above T_max (design §13, countdown timer row).
+**Decided (owner, 2026-12-13, D4):**
+
+- **First P2 session: T_hold 9 h / T_max 10 h**, as P1, so the L6 timer setting and the record layout need no change.
+- **Ceiling: no P2 session with T_max above 24 h.** The basis is RQ-14's backup gap: the inverter is off from the CV phase (D5 = B) to the session's end, so the house has no backup for T_arm + T_max plus the hand-off. 24 h is the owner's judgement on that gap, not a measured figure.
+- **A session longer than 10 h needs capacity evidence, not tail evidence:** a capacity test on the bank before and after, or the UPS pack's 14a test (design O23) showing that holds add capacity at all. Nothing shows that yet.
+- L6 must be set above T_arm + T_max + a margin (design §13, countdown timer row). Its maximum setting is not recorded (O34), so it bounds T_max above 10 h only once known.
+
+*(decision)* **Withdrawn: "later sessions follow design FW-14's trend reading … where it stops is the residual."** That rule lengthens holds while the corrected floor is still falling, and on the 10 Ah pack the floor never stopped falling:
+- S4's floor (0.251 mA) was still falling at the end. S19's tail fell in all 45 windows. S17's fitted floor (0.1575 mA) was refuted by S18's last windows. S21 was still falling at 0.106 mA net (design §11.1–11.2) [M]. The owner confirms that no floor was reached in repeated 9 h holds.
+- Design rev 0.22 bounds any bleed at 14.43 V on that pack under about 0.11 mA [D], against FW-6's assumed 30–50 mA [I]. A hold there does not top-balance through a bleed the tail can see.
+- On the bank the batteries' share sits under the monitor's ~6.85 mA (§4.4): about 5–15 mA [I: the 10 Ah pack's 0.1–0.3 mA tails scaled by 500 ÷ 10; falsifier: T11-P2's corrected floor], the same size as what must be subtracted.
+
+So a trend rule would ratchet every session up to the ceiling. **FW-14 still logs the floor, report-only, and no hold length is set from it.**
+
+*(decision)* **Why per-session length matters more on the bank than on the 10 Ah pack:** a P2 hold can start only on a LiTime stop edge (§4.3a, armed start), and the three LiTime charges §4.3a read were 07-16, 09-30 and 11-13 [M, n = 3; whether others came between them was not checked]. So holds cannot be run back-to-back. That is why D4 sets a ceiling instead of leaving length to repeated short sessions.
 
 ### 4.6 Mis-selected profile
 
@@ -355,16 +370,17 @@ T_arm must cover the CV phase. That was about 18 min on 07-16 [M, n = 1, bank re
 
 | ID | Item | Status | Blocks the first P2 session? *(review)* |
 |---|---|---|---|
-| O24 | Mating interface for the bank (§2.4) | **Open: owner decision D1** | Yes: there is nothing to mate to |
-| O25 | The five drop-ins' label "max charge voltage" figures (RQ-10, RQ-13) | **Open.** Read each label; if any is under 14.58 V, P2's ceiling becomes that figure, and V_SET's margin must be rechecked. *(review)* From the same labels or manuals, also read the **minimum charge temperature** (RQ-9) and the **balance-start voltage** (§4.5: a hold below it balances nothing) | Yes: RQ-13's ceiling depends on it |
+| O24 | Mating interface for the bank (§2.4) | **D1 = A (owner, 2026-12-13): keyed connector on the charger lead.** Open until it is built | Yes: there is nothing to mate to |
+| O25 | The five drop-ins' label "max charge voltage" figures (RQ-10, RQ-13) | **Open.** Read each label; if any is under 14.58 V, P2's ceiling becomes that figure, and V_SET's margin must be rechecked. *(review)* From the same labels or manuals, also read the **minimum charge temperature** (RQ-9) and the **balance-start voltage** (§4.5: a hold below it balances nothing). *(decision, 2026-12-13)* Also the makers' **float or storage voltage**: if they put long-term holding well under the hold's 14.43 V, that argues against any P2 session longer than 10 h (§4.5) | Yes: RQ-13's ceiling depends on it |
 | O26 | P2 opening current and time above 2.0 A (§4.3) | **Open: T11-P2** | No: T11-P2 measures it |
-| O27 | Bank monitor FULL CHARGE double event (§5) | **Open: owner decision D3** | No, with D3 = A |
+| O27 | Bank monitor FULL CHARGE double event (§5) | **D3 = A (owner, 2026-12-13):** accepted; the analysis drops cycles closing inside a P2 window (§5). B or C to be decided from the first sessions | No |
 | O28 | Bank monitor firmware version on the device | **Open.** §0's precondition rests on V1.28 or later running, not only being in the repo. *(review)* §5 rests on V1.32 itself (§0). HA's ESPHome version sensor does not give the V-number | Yes |
 | O29 | Bank minimum ohmic resistance, for RQ-5 (§2.1) | **Open. Blocks P2.** Needs ≥ 1.46 mΩ for the KLKD005's 10 kA. From the drop-ins' datasheets or a fast-step measurement | **Yes** |
 | O30 | All five BMSs open is not detected (§4.4) | **Open.** Candidate: P2 `bms_i_dead` above the monitor floor, only if T11-P2 shows the cell-side tail stays clear of zero | No: its effect is a wasted session, not a hazard |
-| O31 *(review)* | The start window is 8 to 56 s wide [M, n = 3] (§4.3a) | **Open: owner decision D5**, then §4.8's replay and T19 | Yes: as first written, §6 is refused at Start, and a person cannot meet 8 s |
+| O31 *(review)* | The start window is 8 to 56 s wide [M, n = 3] (§4.3a) | **D5 = B (owner, 2026-12-13): armed start.** Open until §4.8's replay cases pass and T19 has run | Yes: as first written, §6 is refused at Start, and a person cannot meet 8 s |
 | O33 *(review)* | The 93–129 mV steps in VBUS just after the 09-30 and 11-13 stops (§4.3a) | **Open.** A drop-in BMS reconnecting after a cell-overvoltage cutoff, or a balancer [I]. Clamp each drop-in's lead across a stop edge. *(review 2)* The same events show in the LiTime's taper as +7 to +14 A steps about once a minute, from about 14.52 V [M, n = 2 charges, §4.3a], which a balancer cannot make [I]. The easier test is a clamp on each lead through the taper below about 20 A | No, but if it is a BMS cutoff, RQ-13's ceiling needs it before a long hold. *(review 2)* It also bears on the armed start's overload time (§4.3a) |
 | O32 *(review)* | Is there a main fuse or disconnect between the batteries and the + busbar, and which side of it is the pigtail's stud on? | **Answered (owner, 2026-12-12):** each drop-in has a 100 A terminal-mounted fuse on its positive, and there is **no main disconnect** between the batteries and the + busbar. So the + busbar and the pigtail stud are downstream of five fuses in parallel and are always live. Each fuse's resistance adds to its battery's path, which can only raise §2.1's R (helps RQ-5; not counted, part unknown). Consequence in §2.3 | **Closed** |
+| O34 *(decision, 2026-12-13)* | The L6 countdown timer's maximum setting (design §13): it must exceed T_arm + T_max + a margin | **Open: owner's fact** | Yes, even at T_max 10 h: P2 adds T_arm (30 min, §6) to the 10 h + margin P1 already needs, so the timer must reach about 11 h or more [D: 0.5 + 10 + margin] |
 | — *(review)* | Firmware V0.9 through the design §9 gate, with §4.8's replay cases | — | **Yes** |
 | — *(review)* | T18 on the bench | — | **Yes** |
 
@@ -372,13 +388,13 @@ T_arm must cover the CV phase. That was about 18 min on 07-16 [M, n = 1, bank re
 
 ## 9. Decisions for the owner
 
-| ID | Decision | Recommended |
-|---|---|---|
-| D1 | Mating interface: keyed connector on the charger lead (A) or a second lead (B) | A |
-| D2 | One 14.58 V ceiling for both profiles, or 14.60 V for P1 and 14.58 V for P2 | One ceiling: it closes the only hazardous mis-selection |
-| D3 | Bank monitor FULL CHARGE handling (A, B or C) | A, until the first sessions are in |
-| D4 | First P2 session's T_hold / T_max | 9 h / 10 h, as P1 |
-| D5 *(review)* | How Start meets the 8–56 s window (§4.3a): attended hand-off (A), A with a raised P2 `v_start_max` (A2), firmware armed start (B), or lower `v_start_min` (C). Includes accepting RQ-14's backup gap, which with B starts at the CV phase | B. A and A2 fail on the 09-30 and 11-13 data |
+| ID | Decision | Recommended | **Decided (owner, 2026-12-13)** |
+|---|---|---|---|
+| D1 | Mating interface: keyed connector on the charger lead (A) or a second lead (B) | A | **A.** The pigtail stud is always live (O32), so polarity is keyed, not remembered |
+| D2 | One 14.58 V ceiling for both profiles, or 14.60 V for P1 and 14.58 V for P2 | One ceiling: it closes the only hazardous mis-selection | **One 14.58 V ceiling for both profiles** |
+| D3 | Bank monitor FULL CHARGE handling (A, B or C) | A, until the first sessions are in | **A**, applied by the analysis script from the charger's own session record (§5) |
+| D4 | First P2 session's T_hold / T_max | 9 h / 10 h, as P1 | **9 h / 10 h first; no session beyond a 24 h T_max; longer than 10 h only on capacity evidence, never on the tail trend** (§4.5) |
+| D5 *(review)* | How Start meets the 8–56 s window (§4.3a): attended hand-off (A), A with a raised P2 `v_start_max` (A2), firmware armed start (B), or lower `v_start_min` (C). Includes accepting RQ-14's backup gap, which with B starts at the CV phase | B. A and A2 fail on the 09-30 and 11-13 data | **B**, with RQ-14's backup gap from the CV phase accepted |
 
 ---
 
@@ -395,7 +411,7 @@ T_arm must cover the CV phase. That was about 18 min on 07-16 [M, n = 1, bank re
 | §9 | FW-2 reinstated; P2 column in FW-3, FW-4, FW-5, FW-6, FW-9, FW-14; mis-selection table; the armed start from D5 (§4.3a) |
 | §10.3 | As §6 |
 | §11 | P2 tests (§7), with T0-P2 and T19 *(review)* |
-| §12 | O24–O33 |
+| §12 | O24–O34 |
 | §13 | KLKD005; 10 × 38 holder; ring lugs; 16 AWG pigtail; XT60 pairs if D1 = A |
 | §15 | Rev 0.25 row |
 

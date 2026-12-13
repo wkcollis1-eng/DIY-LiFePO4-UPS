@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **`Top-Off-Charger/bank-hold-p2-design-edits.md`: proposed edits to add back the 500 Ah bank hold as profile P2** (owner, 2026-12-12). It covers the bank pigtail and its KLKD005 fuse (10 kA DC, UL 248-19, from the maker's datasheet), a reinstated RQ-8 and new RQ-13 and RQ-14, a profile select (FW-2) with P2 values, FW-5 as an open-path detector on the bank, the bank monitor's double FULL CHARGE event, a rewritten §10.3, P2 tests, O24–O30 and four owner decisions (D1–D4). RQ-5 is not yet shown met for the bank: P2 waits on the bank's minimum ohmic resistance (O29). **Nothing is applied:** design rev 0.24, firmware V0.8 and the board are unchanged
 
+### Changed
+- **`Top-Off-Charger/bank-hold-p2-design-edits.md`: owner decisions D1–D5 recorded** (owner, 2026-12-13). D1 = A (keyed connector), D2 = one 14.58 V ceiling for both profiles, D3 = A (the analysis drops hold-closed cycles), D5 = B (armed start, with the backup gap from the CV phase accepted). D4: the first P2 session is 9 h / 10 h, no session goes beyond a 24 h T_max, and a hold longer than 10 h needs capacity evidence. The earlier suggestion to set later hold lengths from FW-14's tail trend is withdrawn, because the 10 Ah pack never reached a tail floor in repeated holds (§4.5). O25 also asks for the makers' float voltage. New O34: the L6 timer's maximum setting, which P2 needs at about 11 h or more. Design rev 0.24, firmware V0.8 and the board are still unchanged
+
 ---
 
 ## [2026-12-06] — 2026-12-06
