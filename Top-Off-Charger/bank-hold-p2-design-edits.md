@@ -6,6 +6,21 @@
 **Review, 2026-12-12 (same day):** a check against the bank monitor's 2 s data (bank repo and InfluxDB) found that the start window §4.3 proposes is open for **8 to 56 s** after the LiTime stops, on three charges (§4.3a). As first written, §6 would have been refused at Start every time, and no hand-off a person can do meets 8 s. §4.3a, §4.8, §6, D5, O31 and O33 now carry that. Other additions are marked *(review)* where they appear.
 **Second review, 2026-12-12:** a direct read of the raw InfluxDB rows for the same three charges found that **in CV the bank's bus voltage is the LiTime's source line**, V = intercept − R × I, with the intercept at 14.618–14.629 V and R at 5.42–6.36 mΩ [M, n = 3, §4.3a]. So the 14.58 V peak is that line at the cutoff current, not a voltage the bank chose, and the bank repo's "183 mV pk-pk balancing" above 14.4 V is mostly the current's taper times R [D]. During the taper the current also steps up by 7–14 A about once a minute, starting near 14.52 V [M, n = 2 charges]: candidate, a drop-in's BMS cycling on a cell overvoltage [I] (O33). On 09-30 the CV phase lasted about 2 min, not 18. RQ-13, §4.3, §4.3a, §4.4, §4.5, §6, T11-P2, O33 and §11 carry this, marked *(review 2)*.
 **Decisions, 2026-12-13 (owner):** D1 = A, D2 = one 14.58 V ceiling, D3 = A, D4 = 9 h / 10 h for the first session with a 24 h ceiling, D5 = B (§9). D4 was reworked before it was decided: the 10 Ah pack never reached a tail floor in repeated holds (owner; design §11.1–11.2), so the suggestion that the tail trend set later hold lengths is withdrawn (§4.5). The decisions are recorded here only. The design doc, the firmware and the board are still unchanged, and the blocking items in §8 still block.
+**Firmware draft, 2026-12-13:** [`firmware/top-off-charger-v0.10-p2-draft.yaml`](firmware/top-off-charger-v0.10-p2-draft.yaml) is **V0.10 DRAFT**, which applies §4 with D1–D5. It is numbered V0.10, not V0.9 as §8 says, because the charger already runs V0.9 B, and it is built on V0.9 B. `firmware/top-off-charger.yaml` here is still V0.8. **It is not flashed and not bench-tested, and the §8 blockers still block.**
+
+How it was gated:
+- **Compile:** ESPHome 2026.11.3 builds it with 0 errors and 0 compiler warnings. A planted lambda error fails that same build.
+- **Host replay:** 73 tests pass on the real lambdas, and all 20 planted faults are caught.
+- **P1 unchanged:** on 16 replay streams, P1 behaves exactly as V0.9 B does with the 14.58 V ceiling.
+
+It departs from this doc in four places, each explained in its header entry (V0.10 items 2–6):
+- (a) **Armed start:** it qualifies on VBUS ≥ 14.55 V for 2 s, not on "above `v_start_max`". On 07-16 the taper steps began from 14.3828 and 14.4482 V [M], which would have qualified at the wrong time.
+- (b) **Start above 14.58 V is refused**, as V0.9 B already does, not FAULT as §4.8 says.
+- (c) **A separate `v_bus_floor` of 10.0 V** stops a charge. P2's 14.30 V `v_start_min` is used only to gate Start, because that value would FAULT in the PSU's CC phase.
+- (d) **In P2, a BMS trip or an open path ends with "charge path open"** (§4.4).
+
+The replay builds §4.3a's three stop edges from its table values. It does not use the recorded 2 s rows, which §4.8 asks for.
+Six P2 values are PLACEHOLDERS: `p2_v_start_min`, `p2_bms_i_dead`, `p2_bms_open_max_s`, `p2_arm_hi`, `arm_hi_s` and `t_arm_s`.
 **Author:** William Collis (draft prepared with Claude)
 
 Provenance tags follow the design doc's convention: **[M]** measured, **[S]** spec (document + page), **[D]** derived (formula shown), **[I]** inferred (with its falsifier). "Bank repo" means [`Lifepo4-Battery-Banks`](https://github.com/wkcollis1-eng/Lifepo4-Battery-Banks).

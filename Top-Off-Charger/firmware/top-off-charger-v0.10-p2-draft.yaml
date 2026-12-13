@@ -1,0 +1,2583 @@
+# ============================================================================
+# Top-Off Charger V0.10 — DRAFT (adds Profile P2), NOT FLASHED, NOT BENCH-TESTED
+#   R13, 2026-12-13: this line still said V0.8 in V0.9 and V0.9 B [source read].
+#   Unvalidated until 2026-10-22 (owner's call, 2026-10-16: "no validation at
+#   this point"). On 2026-10-22 the owner asked for it, and V0.4 passed the
+#   esp-firmware-validation gate (design §9) on ESPHome 2026.10.0, the add-on's
+#   version: config valid, real compile, main.cpp.obj 0 errors. It is still NOT
+#   flash-ready: T1–T16 (design §11) have not been run.
+#   Spec: ../top-off-charger-design.md rev 0.13, §9: FW-1, FW-3 to FW-14.
+#   Source-level read against ESPHome 2026.9.1 (ina2xx_base, ina2xx_i2c,
+#   globals, preferences, esp32 gpio, ota). The Device Builder add-on's ESPHome
+#   version governs; re-read those components on it before the gate (O4).
+#   V0.4's additions were read at 2026.10.0, the add-on's version (debug,
+#   uptime, i2c, ina2xx_base, ina2xx_i2c, globals). V0.5's at 2026.10.1, the
+#   add-on's version (globals, esp32 preferences, core/time, time, text_sensor,
+#   debug, wifi_signal, internal_temperature).
+#   V0.6's at 2026.11.0, the add-on's version (ina2xx_base, ina2xx_i2c,
+#   globals, esp32 preferences, template sensor): refactors only, and the
+#   tick's facts (a) and (b) below still hold.
+#   V0.7's at 2026.11.0, the add-on's version (globals, template sensor):
+#   a restoring global's key is the md5 of its id [S: globals/__init__.py
+#   :100-105], so the two new record fields move no saved value.
+#   V0.8's at 2026.11.0, the add-on's version (ina2xx_base, ina2xx_i2c, i2c,
+#   globals): CHARGE is 40 bits, big-endian, two's complement, in CURRENT_LSB
+#   coulombs [S: ina2xx_base.cpp:342, 520-521, 561-573, 587-588]; the tick
+#   reads it with I2CDevice's public read_register [S: i2c.h:182]. Its two new
+#   record fields move no saved value, as V0.7's did.
+# ============================================================================
+# Purpose : Supervisor for the bench top-balance HOLD of the UPS's Cyclenbatt
+#           12 V 10 Ah pack, after a full charge on the Dylannet P20 (§4.3).
+#           The HDR-30-15, trimmed to 14.40 V (FW-7, T0), does all the
+#           regulating. This firmware only opens and closes the path through
+#           the Pololu #2814, times the hold, enforces the hard stops,
+#           publishes the session, and drives the status LED.
+#
+# Hardware: Top Off Charger PCB rev 0.8 (design §7).
+#   U1 XIAO ESP32-C3. U2 Adafruit INA228 #5832, onboard 15 mΩ shunt KEPT,
+#   VBUS jumper CLOSED (high-side), I2C 0x40. U4 Pololu #2814, slide LOCKED
+#   OFF (§7.2). U5 #5382 ideal diode (holds I >= 0 through the shunt). U3
+#   D24V7F3 fed from BATT_RAW, upstream of the switch (board alive whenever AC
+#   is on, dark when it is off).
+#     D1 GPIO3 -> R1 1 kΩ -> status LED, active-high ................ FW-11
+#     D2 GPIO4 -> #2814 ON, direct. NO pull-up anywhere: the #2814's own
+#                 R4 + R5 (20 kΩ to GND) hold it OFF through every reset .. FW-1
+#     D4 GPIO6 / D5 GPIO7 -> INA228 SDA / SCL
+#
+# Flashing: first flash by USB with AC OFF (cord out of the countdown timer),
+#   OTA after that, NEVER USB with AC on: U3's 3.3 V sits straight on the
+#   XIAO's 3V3 pin (§5.4). logger baud_rate 0 for the same reason.
+#
+# ---------------------------------------------------------------------------
+# HOW A TICK WORKS (read this before changing the interval blocks)
+# ---------------------------------------------------------------------------
+# Two facts from the ESPHome 2026.9.1 INA2xx driver shape everything [M, source
+# read 2026-10-16, components/ina2xx_base/ina2xx_base.cpp]:
+#   (a) update() only arms a read (lines 81-88). The read itself runs in
+#       loop(), one register per loop pass: shunt, bus, die temp, current,
+#       power, energy, charge, then status (lines 90-190). So nothing is read
+#       when update() returns.
+#   (b) A failed read publishes 0, not NaN (e.g. lines 109-113: the value
+#       starts at 0 and is published whether or not the read succeeded). The
+#       failure shows only as the component's warning flag, set at the end of
+#       the cycle (lines 176-181). NaN appears only before the first cycle, or
+#       if the chip failed at setup (then no cycle ever runs).
+# So the INA228 has update_interval: never, and ONE 500 ms interval (the
+# control tick) does, in this order:
+#   1. consume the cycle it armed on the previous tick: fresh only if that
+#      cycle reached its last publish (charge on_value sets cyc_seen), the
+#      warning flag is clear, the component is not failed, and V, I are not
+#      NaN. One stale or failed cycle = FAULT "sensor" (FW-4, N = 1).
+#   2. run the state machine on that one (V, I) pair;
+#   3. arm the next cycle.
+# Margin: a cycle takes ~8 loop passes, ~128 ms at ESPHome's default 16 ms
+# loop interval [D: 8 x 16 ms; core/application.h:525], against 500 ms
+# [I: slower under Wi-Fi/API load; falsifier: FAULT "sensor" in T4's silent
+# direction, a full warm session].
+# Ceiling latency, worst case: a crossing just after a read is read on the
+# next tick's cycle and acted on one tick later: <= 500 + 128 + 500 - 128 =
+# 1000 ms from the crossing, plus up to one bus window and one cycle for it to
+# show in the result register (<= 67.3 + 202 ms) [D] -> <= ~1.27 s.
+# FW-12 edge pairs: the "before" pair is the one consumed on the tick that
+# moves the switch (it was read before the edge). The "after" pair is consumed
+# two ticks later: its cycle was armed one tick (500 ms) after the edge, and
+# any INA228 result read >= 270 ms after an edge comes only from conversions
+# that started after it [D: the latest bus result ended <= 202 ms before the
+# read, and its 67.3 ms window began <= 269.3 ms before the read].
+#
+# ---------------------------------------------------------------------------
+# LED (FW-11, rev 0.9). On/off only; R1 sets ~1.2 mA and its brightness is
+# unverified (§5.5), so no PWM dimming.
+#   dark ............ no AC, or firmware not running (dark > ~10 s, §5.4)
+#   Waiting ......... on, 100 ms wink every 3 s IDLE, Start would be refused
+#   Ready to charge . 1 s on, 2 s off           IDLE, FW-3 met: press Start
+#   Charging ........ steady on                 switch ON (V0.8; was 500 ms on /
+#                     500 ms off, see below)
+#   Final minute .... 150 on,150 off,150 on, 550 off (1 s)
+#                     switch ON, T_hold - time-at-voltage <= final_lead_s
+#   Done ............ on, two 100 ms winks every 3 s (latched)
+#   Fault ........... 4 Hz, 125/125 ms (latched; every reason, incl. FW-13)
+# Precedence: Fault > Done > Final minute > Charging > Ready > Waiting.
+# V0.5 (owner, 2026-10-30: "turn on the esp32 led when powered for a sign of
+# life"): Waiting and Done were 3.3 % and 6.7 % on [D: 100/3000, 200/3000], so a
+# healthy idle board read as dead. Inverted, they are 96.7 % and 93.3 % on [D].
+# This LED is the only one firmware can drive: the XIAO ESP32-C3 has no user
+# LED, only CHG-LED [S: Seeed wiki, XIAO_ESP32C3_Getting_Started, pin map].
+# Every powered state moves, so a STEADY LED means a hung CPU (L3 then resets
+# it, and the LED goes dark). The renderer only displays the tick's state.
+# V0.8 (owner, 2026-11-24): Charging is steady, the falsifier for the Q1 model
+# (CHANGELOG 2026.11.24: tick-locked board load moving the charge current [I]).
+# So the line above no longer holds in Charging: a CPU hung there looks like
+# Charging until L3 resets it. Every other powered state still moves.
+# Its one other job: if the tick stops running for > 2 s while the loop is
+# alive, it turns the switch OFF and shows Fault (the L3 gap, "logic error
+# that keeps the loop alive", §8). OFF is the only action it may take.
+#
+# ---------------------------------------------------------------------------
+# TAIL FLOOR (FW-14, rev 0.10): OBSERVATION ONLY. Nothing in tick steps 1-7's
+# decisions reads these values, so they cannot end, extend or start a session.
+#   settle ...... the first tail_settle_s of TIME AT VOLTAGE (not of the session)
+#   window ...... tail_window_s blocks of valid at-voltage ticks; each block's
+#                 mean is one "Tail Window Mean". V0.5: ticks enter in whole
+#                 credited blocks (BMS OPEN, below), so a low block's ticks are
+#                 in no window
+#   floor ....... the lowest window mean after settle. A minimum of means, not
+#                 of samples: one sample is one noise draw (20.8 µA ADC step),
+#                 so a sample minimum is biased low. No "non-zero" test: exact 0
+#                 is a failed read, and those ticks are already invalid.
+#   charge after settle .. CHARGE register at the end minus at settle: the most
+#                 the balancer could have moved this session (it also holds the
+#                 BMS's own draw and self-discharge)
+#   idle offset . EWMA (~60 s) of the current in IDLE with the switch settled
+#                 OFF, where the true current is 0 (FW-13's argument). Published,
+#                 snapshotted at Start, and subtracted DOWNSTREAM, not here.
+#                 V0.6: updated in every state with the switch settled OFF
+#                 (not R_SWITCH_ON), and Start waits idle_settle_s of such ticks
+#                 after boot. V0.5 updated it in IDLE only: S19 snapshotted it
+#                 76 s after boot, DONE froze it, and S20 reused it, both
+#                 15-17 µA off the -0.1012 mA idle [M] (changelog V0.6).
+# A "balancer activity" flag is deliberately absent: the floor is bleed + BMS
+# draw + self-discharge on a sealed pack, and the residual only shows across
+# sessions. Define the flag after T11 (design FW-14).
+# V0.8 (owner, 2026-11-24): Tail Window Mean Net and Tail Floor Net are the
+#   same windows from the CHARGE register's delta less the Start offset, net in
+#   the firmware like Charge After Settle Net. They take whole at-voltage blocks
+#   only; the raw pair also takes the at-voltage ticks of a partial block, so
+#   the two can cover slightly different spans. The raw pair stays raw, so its
+#   history continues.
+#
+# ---------------------------------------------------------------------------
+# BMS OPEN (FW-5, O18, rev 0.13). A BMS that opens at the tail leaves nothing
+# one tick can see: S5's last hour had sd 0.109 mA and min -0.134 mA against an
+# idle -0.100 mA [M, HA rows, n=3406], so single tail samples reach the open
+# level. Every valid CHARGING tick, at ANY voltage, feeds a bms_block_s block of
+#     i_net = I - the idle offset snapshotted at Start
+# and the test is on the block's mean:
+#   low ........ mean < bms_i_open, AND one of the last two non-low means is
+#                >= twice bms_i_open. The second half is FW-3's "a balanced pack
+#                legitimately decays toward 0": a tail that decays there is
+#                credited, and an open from there is not seen. No such tail has
+#                been measured; S5's lowest 10 s block was 0.129 mA at one block
+#                phase [M, n=1299] and 0.079 mA at another [M, replay, +5.64 h]:
+#                near-zero samples among 0.25-0.46 mA, longest run 2 s, no open.
+#                V0.6, 2026-11-23: "No such tail has been measured" is stale. S20
+#                and S21's tails sat under twice bms_i_open for 11.4 % and 20 % of
+#                their blocks [D, HA rows], and the test was disarmed there. 0.14 mA
+#                is this design's arming level, not the INA228's: idle 10 s blocks
+#                read sd 0.005 mA, S20-S21's tail blocks 0.043-0.045 mA [M, HA rows,
+#                n=4720 and 600 blocks; design §11.1].
+#   BMS trip ... low, and one of those means >= bms_i_from: ends the session at
+#                the first low block, <= 19.5 s after the cut [D: 39 ticks],
+#                before the ~30 s reconnect [M, n=2].
+#   tail cut ... low, below bms_i_from. The block earns no time at voltage and
+#                enters no tail window. Two in a row are one cut: counted, its
+#                pair kept. One alone may be noise, and costs 10 s of credit:
+#                the safe direction. bms_open_max_s of them in a row end the
+#                session in FAULT "BMS open".
+# Time at voltage therefore moves in bms_block_s steps, DONE lands up to that
+# much late, and a partial last block is never credited. prev_v/prev_i hold the
+# last sample with i_net >= twice bms_i_open: the step can be 19.5 s old by the
+# time it is detected, and no open sample came near that [M: corrected max
+# 0.0414 mA, n=21 samples, one event].
+# V0.6 (design rev 0.22): a DEAD block is a low block whose mean is also under
+#   bms_i_dead. Two dead blocks in a row are one cut, bms_open_max_s of them in
+#   a row are the FAULT, and a low block at or above bms_i_dead restarts that
+#   count. The low test, the refs and the credit are V0.5's. So on any run whose
+#   blocks all read under bms_i_dead, V0.6 cuts and FAULTs on the same block as
+#   V0.5; it differs only on a low block of bms_i_dead..bms_i_open. Why: S20-S21's
+#   tails fell to 0.106 mA [D], so low blocks came in noise pairs: 12 of the 13
+#   counted cuts had no spike and no zero longer than 9 s [M], and phase-
+#   randomised surrogates counted as many [D, n=400]. S21's FAULT was an O21
+#   dropout: 88 s at the idle level, then current back at 0.043-0.062 mA, under
+#   bms_i_open, so the run never ended [M]. Open blocks read 0.007-0.0185 mA [M,
+#   S2, S6]. NOT SEEN: an open reading 0.04-0.07 mA, which V0.5 would FAULT and
+#   V0.6 will not; none has been measured. An open's first, partial block can
+#   read bms_i_dead..bms_i_open: V0.6 then FAULTs one block (10 s) after V0.5,
+#   on the same opens [host replay, 26 injected, design §11.1].
+# V0.8 (owner, 2026-11-24; CHANGELOG 2026.11.24, second entry). The block mean
+#   is the CHARGE register's delta over the block less the Start offset, not
+#   the mean of its 20 ticks: CHARGE takes every conversion, and the tick mean
+#   read 0.0025-0.0075 mA above it with 0.010-0.020 mA of noise per block [M:
+#   fit to each session's credit sequence, 8 sessions]. The tick mean is still
+#   logged at a cut. There is no low rule:
+#   dead ...... mean < bms_i_dead, counted only while armed: one of the last
+#               two non-dead means >= twice bms_i_dead. Opens read 0.001 mA
+#               median in CHARGE [M, 37 blocks, 5 opens]; S22's cut 1 was a
+#               0.0196-0.0291 mA dip [M], so V0.6's 0.040 mA was not safe
+#   BMS trip .. dead, and one of those means >= bms_i_from, as V0.5
+#   tail cut .. two dead in a row are one cut, bms_open_max_s of them in a row
+#               the FAULT, as V0.6
+#   credit .... a dead block earns nothing, nor does the block either side of
+#               it: each block is credited when the next is known not dead.
+#               DONE lands up to two blocks late, and a session's last whole
+#               block is never credited [D: S22 withheld 39 of 3,015 at-voltage
+#               blocks on replay]
+#   prev_v/prev_i keep V0.5's 0.14 mA, now bms_i_pair (report-only).
+#   NOT SEEN: an open reading over 0.020 mA in CHARGE; V0.8 would credit it.
+#
+# ---------------------------------------------------------------------------
+# PLACEHOLDERS: every value marked PLACEHOLDER below is TBD from T11 (O5) or
+# T0/T15 (FW-13). T11 is a SUPERVISED session. Do not run unattended on them.
+# V0.8 (owner, 2026-11-24): the sessions to date have set v_hold, t_max_s,
+#   bms_i_from and bms_open_max_s (CHANGELOG 2026.11.24, T11 status per limit;
+#   each says so below, with its evidence). t_hold_s, t_ol_s and tail_settle_s
+#   are the owner's values. One PLACEHOLDER is left: i_off_floor, until T15.
+#   T15 and T17 have not been run.
+# V0.9 (owner, 2026-11-25): none is left. The #2814 slide is lacquered, so
+#   T15(a) is closed unrun. i_off_floor's fire direction rests on T15(b), the
+#   test build, and the 1.66 mA failed-on switch [M, design §7.2]; its silent
+#   direction on idle Block Current Net, 5,421 rows over ~19 h, highest
+#   0.0081 mA [M]. T17 has not been run.
+#
+# Changelog:
+#   V0.1 — 2026-10-16. First draft from design rev 0.9. Not validated.
+#          Same day: T11 start values T_hold 6 h, T_max 8 h (owner), up from
+#          1 h / 2 h placeholders. Counters are uint32 ms, so they are good to
+#          ~49.7 days [D: 2^32 ms / 86.4e6 ms per day]; 8 h = 28.8e6 ms.
+#   V0.2 — 2026-10-16. FW-14 tail-floor observation (design rev 0.10): window
+#          means, floor, charge after settle, idle offset, all in the session
+#          record. Report-only. Not validated.
+#   V0.3 — 2026-10-22. Stop beats Start: a Stop on the same tick as a Start
+#          cancels it (V0.2 started the session and dropped the Stop). The
+#          HA controls stay three separate buttons (owner). Not validated.
+#   V0.4 — 2026-10-22. Robustness review #1, #2, #6 (owner; #4 web_server auth
+#          not built). #1: a reset that cuts a session (AC loss, L6 timer,
+#          watchdog, crash) boots to FAULT "reset during a session", and the
+#          record says so instead of keeping the previous session's. #2: the
+#          INA228's ADC_CONFIG and SHUNT_CAL are read back every tick and the
+#          CHARGE register must not fall while charging, so an INA228 that
+#          resets alone latches FAULT "INA228 reset". #6: ESP reset reason and
+#          uptime published. Design rev 0.11. Not validated.
+#          Then validated, same day (owner): the four INA228 sub-sensors got the
+#          name: that `esphome config` had rejected them without since V0.1
+#          (R13 note at the INA228 block). Compiles on 2026.10.0: main.cpp.obj
+#          0 errors, 0 warnings; a planted lambda fault failed the same build.
+#   V0.5 — 2026-10-30. Owner's six changes, design rev 0.13. Not validated by
+#          T1-T16. (1) Start gate v_start_max 14.40, separate from V_hold: Ack
+#          07:01:01 and Start 07:01:09 EDT on 10-30 were refused at a 14.354 V
+#          rest [M]. The gate does NOT raise the charge voltage: the PSU trimpot
+#          sets that. V_hold is now 14.38, the threshold time at voltage counts
+#          above: S5 held 14.4021-14.4035 [M, n=12103], so a count at 14.40 had
+#          2.1 mV of margin [D]. (2) T_hold 8 h, T_max 10 h. (3) What survives
+#          an unplug: the edge pairs, the end time, BMS cuts, a lifetime session
+#          count, and a 10-min checkpoint of the record, so a cut session keeps
+#          its last figures. The boot re-seeds the Session card from the record.
+#          (4) Node health: RSSI, heap, loop time, CPU temperature, firmware
+#          version, IP, connectivity, flash flush time. (5) O18: BMS OPEN, above.
+#          New end reason "BMS open". (6) LED on when powered (LED, above).
+#          R13: the CHARGE guard's "only rises" ignored the INA228's offset, so
+#          a healthy small session could end in FAULT "INA228 reset" (step 7).
+#          Found by the V0.5 replay, never seen on the device.
+#   V0.6 — 2026-11-23. Owner's two changes (2026-11-23), design rev 0.22. Not
+#          validated by T1-T16. (1) "build in a delay until the idle-offset
+#          average is settled": Start waits idle_settle_s (300 s [D]: 5 x the
+#          EWMA's ~60 s) of switch-settled-OFF ticks after boot, and the EWMA
+#          also runs in DONE and FAULT. Start Permitted and the LED follow.
+#          (2) "shouldn't the idle offset be used for the current in HA": new
+#          sensor Charge Current Net, I less the offset in force: the session's
+#          snapshot while charging (FW-5's i_net), the live EWMA otherwise, NaN
+#          until settled. Charge Current stays raw, so its history continues.
+#          (3) FW-5 dead blocks, bms_i_dead (BMS OPEN, above): S21's FAULT
+#          "BMS open" was an O21 dropout, not an open [M]. Replayed on HA and
+#          InfluxDB rows before the compile (design §11.1, rev 0.22).
+#   V0.7 — 2026-11-23. Owner's request (2026-11-23), design rev 0.23. Not
+#          validated by T1-T16. Three net sensors: Charge Power Net (V x
+#          Charge Current Net), Session Charge Net (Session Charge less the
+#          Start snapshot of the idle offset x elapsed) and Charge After Settle
+#          Net (the same, from settle). Why: CHARGE integrates the INA228's own
+#          zero, which the BMS opens read at -0.0826 to -0.0922 mA [M, n=3], so
+#          the raw figures read low: 0.81 mAh over S19 [D: 0.1012 mA x 28,830
+#          s]. The snapshot also holds the VBUS-pin backflow, which is absent
+#          with the switch ON, so net reads high by it: 12-18 uA [I; falsifier:
+#          lift the VBUS jumper]. The raw sensors stay, so their history
+#          continues. NaN, never the raw figure, when no offset was snapshotted.
+#   V0.8 — 2026-11-24. Owner's go on items 1-7 and T_hold 9 h (2026-11-24),
+#          from the CHANGELOG 2026.11.24 analysis; no design rev yet. Not
+#          validated by T1-T17. (1) FW-5's block mean from the CHARGE register
+#          delta (BMS OPEN, V0.8). (2) Dead under bms_i_dead 0.020 mA while armed
+#          at twice it; credit withheld either side of a dead block; no low rule,
+#          bms_i_open retired. (3) Tail Window Mean Net, Tail Floor Net and their
+#          Last Session pair (TAIL FLOOR). (4) Block Current Net: each FW-5 block's
+#          mean, net, and each FW-13 block with the switch OFF. (5) FW-13 on a
+#          bms_block_s CHARGE block mean less the last session's Start offset
+#          (rec_idle_off), not one raw tick: i_off_floor 0.050 A was 50 mA, and
+#          missed the 1.66 mA failed-on switch [M, design §7.2]. Now 0.050 mA,
+#          still a PLACEHOLDER (T15). A FAULT takes one block (~11 s) for a current
+#          there from the OFF edge and under ~20 s for one that starts mid-block
+#          (step 5 has the bound), not 1.5 s. (6) LED steady while Charging (LED).
+#          (7) PLACEHOLDER labels
+#          the data has set are dropped (PLACEHOLDERS). T_hold 32,400 s; T_max
+#          stays 36,000 s. R13: V0.4-V0.7's valid left out cfg_read, so a failed
+#          read-back kept the tick valid and step 4's read-back branch could not
+#          run [source read]. V0.8 tests it, because a failed CHARGE read would
+#          feed a block a delta from 0: a failed read-back now ends a session in
+#          FAULT "sensor", as V0.4 intended.
+#   V0.9 — 2026-11-25. Owner's values (2026-11-25); no design rev yet. Not
+#          validated by T1-T17. (1) T_hold 43,200 s (12 h), T_max 54,000 s
+#          (15 h). (2) Start gate v_start_max 14.45 V, was 14.40: above the
+#          14.4322 V hold [M], so Start no longer waits for a rest; VBUS at or
+#          above 14.45 V is still refused. (3) bms_cut_n, new, 3: a tail cut is
+#          counted at 3 dead blocks in a row, was 2 (V0.6-V0.8). bms_i_dead
+#          stays 0.020 mA: the owner asked 0.010, then chose this (option B,
+#          2026-11-25) once 0.010 was shown to blind FW-5 to a PSU-fed open
+#          (bms_i_dead's entry). (4) Time
+#          Remaining at Voltage published at session end: S23's DONE left it
+#          at 9.752 s [M] (P27 k). (5) i_off_floor's PLACEHOLDER label dropped
+#          (PLACEHOLDERS). No L6 timer (owner, 2026-11-25): the owner attends
+#          each session, so T12 is withdrawn.
+#   V0.10 — 2026-12-13. DRAFT, NOT FLASHED. Profile P2, the 500 Ah bank hold
+#          (../bank-hold-p2-design-edits.md §4; owner's decisions D1-D5,
+#          2026-12-13). Built on V0.9 B, the flashed build. Not validated by
+#          T1-T17 or by any P2 bench test.
+#          (1) Profile select, "P1 UPS 10 Ah" / "P2 Bank 500 Ah". P1 at every
+#          boot (volatile). A change is taken only in IDLE and not armed; else it
+#          is refused, logged, and the select snaps back. Start writes the profile
+#          into the record (rec_profile), and that copy, not the select, governs
+#          the session and its record (§4.1). P1 keeps V0.9 B's values but (2).
+#          (2) v_ceiling 14.58 V for both profiles, was 14.60 (D2).
+#          (3) P2 (§4.2): Start window 14.30-14.40 V, T_hold 9 h, T_max 10 h
+#          (D4), bms_i_dead 1.0 mA, bms_open_max_s 30 s. PLACEHOLDERS:
+#          p2_v_start_min, p2_bms_i_dead, p2_bms_open_max_s, p2_arm_hi, arm_hi_s,
+#          t_arm_s.
+#          (4) The charging floor (step 4), below which VBUS is a failed read or
+#          a collapsed bus, is its own substitution, v_bus_floor 10.0 V. It was
+#          v_start_min, which P2 raises to 14.30 V: a bank in the PSU's CC phase
+#          would end in FAULT "sensor". P1 is unchanged (both 10.0 V).
+#          (5) Armed start (§4.3a option B). Arm Start, in P2 with VBUS above
+#          the Start window, waits for the bank charger's stop edge and starts
+#          on the first Ready tick, through the button's Start code. It
+#          qualifies on VBUS at or above p2_arm_hi 14.55 V for arm_hi_s 2 s,
+#          NOT the doc's "above v_start_max": on 07-16 taper steps came from
+#          14.3828 and 14.4482 V [M], which a 14.40 V qualification would take
+#          for the stop edge. From 14.55 V a step needs more than 23 A to cross
+#          14.40 V [D: 0.15 V / 6.355 mOhm, the steepest CV fit], against a
+#          largest step of +14.23 A [M]; VBUS was at or above 14.55 V for 12-222 s
+#          before each stop [M, n = 3]. Disarms on Stop, on any state but IDLE,
+#          at t_arm_s, or when VBUS falls through the window with no Ready tick.
+#          Volatile. No IDLE recovery reboot while armed. LED "Armed": 1 Hz wink.
+#          Limit [I]: a load or a step that drags VBUS into the window after it
+#          qualifies, with the bank charger still on, starts a session early.
+#          Bounded by the PSU's CC limit, t_ol, the ceiling and (6). Falsifier:
+#          a P2 session that starts with the bank charger still charging.
+#          (6) P2's FW-5 ends a session "charge path open" (R_PATH_OPEN, 15,
+#          appended) on a trip or an open: five BMSs in parallel, so one BMS
+#          opening does not stop the current, and a dead block is the path
+#          (fuse, lug, connector). Not detected: all five BMSs open (§4.4).
+#          (7) New entities: Profile (select), Arm Start (button), Arm Status,
+#          Last Session Profile, Sessions Started P2 (P1's = lifetime less P2).
+# ============================================================================
+
+substitutions:
+  device_name: top-off-charger
+  friendly_name: Top-Off Charger
+  device_description: "LiFePO4 top-balance hold supervisor (P1 UPS 10 Ah, P2 bank 500 Ah) - V0.10 DRAFT"
+
+  # Float substitutions are pasted into C++ as ${x}f, so each needs a decimal
+  # point ("10.0", not "10"), or "10f" will not compile.
+  # ---- Fixed by the design (rev 0.9 §3, §9)
+  v_ceiling: "14.58"     # FW-4: raw VBUS ceiling, one consumed sample
+                         #   V0.10 (D2, owner 2026-12-13): 14.58 for both profiles, was 14.60
+  v_start_min: "10.0"    # FW-3: VBUS must exceed this (Cyclenbatt BMS UVP); also the
+                         #       charging floor below which VBUS means a failed read
+                         #       (published as 0, header (b)) or a collapsed bus
+                         #   V0.10: P1's Start floor only. The charging floor is now
+                         #   v_bus_floor (header: V0.10 (4))
+  i_max: "5.0"           # FW-4 / RQ-1
+  i_overload: "2.0"      # FW-4 / RQ-12: HDR-30-15 rated current [S, HDR-30-SPEC p.2]
+  final_lead_s: "60"     # FW-11: final-minute cue lead time (owner, 2026-10-16)
+  ina_max_current: "10.0" # V0.8: the INA228 block's max_current, so CURRENT_LSB is this / 2^19,
+                         #   and that is the CHARGE register's LSB in coulombs [S: ina2xx_base.cpp
+                         #   :342, 520-521]. One definition for both (R10)
+
+  # ---- PLACEHOLDERS, set from T11 (O5). Integers here are seconds.
+  #      V0.8: none is left in this group; each says what set it (header: PLACEHOLDERS).
+  v_start_max: "14.45"   # V0.9 (owner, 2026-11-25): was 14.40. Above the 14.4322 V hold [M,
+                         #   CHANGELOG 2026.11.24], so Start is accepted on a pack just off a
+                         #   session or the P20; it refuses VBUS at or above 14.45 V.
+                         #   V0.5, FW-3 (owner, 2026-10-30): Start needs VBUS below this. Was
+                         #   V_hold until the two jobs split: the pack rested at 14.354 V after
+                         #   14 h [M] and Start was refused. Only 2.7 mV under VBUS at the
+                         #   trimmed PSU [D: S5 mean 14.4027], so FW-13's current test, not
+                         #   this gate, is what catches a shorted switch
+  v_hold: "14.38"        # V0.8: set by the data (was PLACEHOLDER): 52 mV under the 14.4322 V
+                         #   hold [D, CHANGELOG 2026.11.24].
+                         #   FW-6, was 14.30 and FW-3 too. Must sit below V_SET 14.40 V
+                         #   by more than the tail-current drops, and above the pack's rest voltage
+                         #   V0.5: 22.1 mV under S5's lowest hold reading 14.4021 [M, n=12103],
+                         #   ~5.1 degC at the design's 4.32 mV/degC [D]; reached 6 s after Start
+                         #   [M, n=1]. "Above rest" no longer holds and no longer matters: FW-3
+                         #   has its own threshold, and a rest above this only starts the count
+  t_hold_s: "43200"      # V0.9: 12 h (owner, 2026-11-25). Hours 9-12 of the tail have never been
+                         #   measured: the longest hold so far is S23's 9 h [M]. Was 32400:
+                         #   9 h (owner, 2026-11-24). Leaves T_max 3,165-3,590 s for the approach
+                         #   and the withheld credit, across the eight block-firmware sessions [D:
+                         #   replay on InfluxDB rows, extrapolated ~1 h past their ~8 h]. Was 28800:
+                         #   8 h (owner, 2026-10-30): the tail shows no plateau [D: log-log slope
+                         #   -0.80, -1.18, n=33 windows each], so this is a longer MEASUREMENT.
+                         #   6 to 8 h moved 0.48-0.62 mAh, ~0.005 % of 10 Ah [D, extrapolated].
+                         #   Was 21600:
+                         #   6 h. T11 START VALUE (owner, 2026-10-16), FW-6 time at voltage.
+                         #   Long enough to see whether a balancer floor exists and holds
+                         #   (it should show within the first hour on a full pack), and to
+                         #   do real balancing if it does: 6 h x 50 mA = 0.30 Ah = 3 % of
+                         #   10 Ah [D; the bleed rate is an assumption until T11]. Size the
+                         #   later sessions from T11's floor: hold time = imbalance / floor.
+                         #   Still the owner's trade against the no-backup window (§10.2).
+  t_max_s: "54000"       # V0.9: 15 h (owner, 2026-11-25), T_hold plus 3 h: 10,800 s for the approach
+                         #   and withheld credit [D], against S23's 560.5 s [M]. No L6 timer (owner,
+                         #   2026-11-25): the owner attends each session. Was 36000:
+                         #   10 h (V0.5; 8 h until then). V0.8: set by the data (was T11 START VALUE). FW-4 session cap: T_hold plus 2 h for the
+                         #   pack to reach V_hold and margin. The L6 timer must be set above it
+                         #   (§10.1 step 5), so it must reach > 10 h.
+                         #   V0.8: 5,840 s over the longest session to DONE at T_hold 8 h [D,
+                         #   CHANGELOG 2026.11.24]. At T_hold 9 h it is T_hold plus 1 h, and the
+                         #   replay leaves 3,165-3,590 s [D, t_hold_s]. Raising it needs the L6
+                         #   timer's range (owner)
+  t_ol_s: "300"          # Owner's value (V0.8; was PLACEHOLDER). FW-4 cumulative time with I > i_overload.
+                         #   S9 spent 118 s above 2.0 A [M, n = 1]
+  bms_i_from: "0.100"    # V0.8: set by the data (was PLACEHOLDER). FW-5: "charging" before the step (A).
+                         #   BMS trips have read 0.116-0.310 A before the step [M, n = 4]
+  # R13, 2026-10-30: V0.1-V0.4 had bms_i_zero 0.005 here (A, "~0" after the step)
+  # and tested one tick against the tick before. Under 5 mA is every tail tick,
+  # so it could not see a tail cut (O21), and S2's first cut went unseen with
+  # V0.4 running [M]; the 1 Hz history does not show why [I: a sample in the odd
+  # tick between 0.95 A and 0; R18]. Removed with the one-tick test (O18).
+  # V0.8: bms_i_open retired, no low rule (header: BMS OPEN, V0.8). Was:
+  # bms_i_open: "0.00007"  # PLACEHOLDER. FW-5: a block mean below this is "no current" (A).
+                         #   0.07 mA: open blocks reached +0.0185 mA [M, 4 blocks, 2 events];
+                         #   the lowest tail block was 0.129 mA [M, S5 2-6 h, n=1299],
+                         #   0.079 mA at another block phase [M, replay]: a thin margin,
+                         #   and a lone low block costs 10 s of credit, not the session
+  bms_block_s: "10"      # FW-5 block. 10 s puts at least one whole block inside a 28 s open
+                         #   [D: needs >= 2 x block]. Must be a whole number of seconds
+  bms_open_max_s: "300"  # V0.8: set by the data (was PLACEHOLDER): the longest open, 13 blocks
+                         #   under 0.04 mA [M, S22], is 130 s.
+                         #   FW-5: low blocks this long in a row end the session.
+                         #   ~4 x the ~30 s the BMS has stayed open [M, n=2]
+                         #   V0.6 (owner, 2026-11-23): 300, was 120 from the line above. BMS
+                         #   reconnects have since read 28 s, 31 s, ~76-80 s and >= 122 s [M,
+                         #   design §11.1 "S7: the cuts"], and two of S7's dropouts reached 10
+                         #   of the 12 blocks [D]. V0.6 counts DEAD blocks here (bms_i_dead).
+                         #   Cost: a stuck open keeps the switch on, with no current, 180 s
+                         #   longer before the FAULT [D: 300 s - 120 s]
+  bms_i_dead: "0.00002"  # V0.9: unchanged. The owner asked 0.010 mA, then chose 0.020 with
+                         #   bms_cut_n 3 (option B, 2026-11-25). Not 0.010: an open with the PSU
+                         #   feeding the node reads +7.3 and +15.0 uA [M, S2, S6, design §11.2],
+                         #   inside the VBUS pin's 12.0-18.0 uA [S: SLYS021A §6.5 p.5]. At 0.010
+                         #   that block is not dead, becomes the arming ref and disarms FW-5:
+                         #   replay FAULTed 0 of 200 injected +0.0144 mA opens, against 176 at
+                         #   0.020 [D, CHANGELOG 2026.11.25].
+                         #   V0.8: 0.020 mA, was 0.00004. No low test now: dead is under this while
+                         #   armed, one of the last two non-dead means >= twice this (0.040 mA).
+                         #   Opens read 0.001 mA median in CHARGE [M, 37 blocks, 5 opens]; no
+                         #   two-block run under 0.020 mA falls outside an open in 8 sessions [M].
+                         #   V0.6, FW-5: a low block under this is dead (A). Open blocks read
+                         #   0.007-0.0185 mA [M]; S21's current came back at 0.043-0.062 mA
+                         #   [M], under bms_i_open, and V0.5 called it open. Replay: 0.04 caught
+                         #   as many injected opens as V0.5 up to +0.025 mA, 0.035 fewer
+                         #   [D, design §11.1]
+  bms_cut_n: "3"         # V0.9 (option B, owner 2026-11-25), FW-5: a tail cut is counted at this
+                         #   many dead blocks in a row; 2 in V0.6-V0.8. Report-only: credit is
+                         #   withheld on every dead block whatever this is. S23's two false cuts
+                         #   were 2-block runs [M]; the cost is that a ~30 s open, 2 whole
+                         #   blocks, is not counted [M, n = 2]. Must be at least 1
+  bms_i_pair: "0.00014"  # V0.8, FW-5 (report-only): prev_v/prev_i hold the last sample with
+                         #   i_net at or above this; V0.5-V0.7's twice bms_i_open, the same 0.14 mA
+  # ---- FW-14 tail floor (report-only). Integers are seconds.
+  tail_settle_s: "1800"  # Owner's value (V0.8; was PLACEHOLDER, T11): time at voltage before
+                         #   the floor counts. Report-only; the tails show no plateau [M].
+                         #   T11 shows how long the absorption tail takes to flatten.
+                         #   Must stay well under t_hold_s
+  tail_window_s: "600"   # 10-min window means (1200 ticks at 2 Hz)
+  ckpt_s: "600"          # V0.5, FW-9: record checkpoint while charging (1200 ticks at 2 Hz)
+  idle_settle_s: "300"   # V0.6, FW-3 / FW-14 (owner, 2026-11-23): Start waits this long after
+                         #   boot for the idle EWMA (tau ~60 s): 5 tau leaves e^-5 of the seed
+                         #   [D], under 0.6 µA for S19's seed, 75 µA off the idle [M]
+  # ---- FW-13. V0.9: no longer a PLACEHOLDER (header: PLACEHOLDERS). Was:
+  # ---- PLACEHOLDER, set from T0's idle reading and T15 (FW-13)
+  i_off_floor: "0.00005" # FW-13: current with the switch commanded OFF (A). V0.9: was "PLACEHOLDER."
+                         #   V0.8: 0.050 mA on a bms_block_s block mean less the last session's
+                         #   Start offset. Was 0.050 (50 mA) on one raw tick, and missed the
+                         #   1.66 mA failed-on switch [M, design §7.2]. The idle EWMA ran at most
+                         #   0.020 mA above the snapshot in force, 10-29 to 11-24 [M, InfluxDB],
+                         #   and idle 10 s blocks read sd 0.005 mA [M, design §11.2]. T15(b)'s
+                         #   test build sets this below the net idle, e.g. "-0.001"
+  # ---- V0.10: the charging floor, and Profile P2 (bank-hold-p2-design-edits.md
+  #      §4.2). P1 is the values above; P2 lists only what differs from them.
+  v_bus_floor: "10.0"    # V0.10, step 4: while charging, VBUS below this is a failed read
+                         #   (published as 0, header (b)) or a collapsed bus. Was v_start_min
+  p2_v_start_min: "14.30" # PLACEHOLDER (§4.2). P2 Start needs VBUS above this
+  p2_v_start_max: "14.40" # §4.2. P2 Start needs VBUS below this; Arm needs it above
+  p2_t_hold_s: "32400"   # 9 h (D4)
+  p2_t_max_s: "36000"    # 10 h (D4)
+  p2_bms_i_dead: "0.001" # PLACEHOLDER: 1.0 mA; FW-5 armed at twice it. An intact path carries
+                         #   the monitor's draw through the shunt, ~6.85 mA [D/I, §4.4]
+  p2_bms_open_max_s: "30" # PLACEHOLDER: a path open this long ends the session (3 blocks)
+  p2_arm_hi: "14.55"     # PLACEHOLDER: Arm qualifies at or above this (header: V0.10 (5))
+  arm_hi_s: "2"          # PLACEHOLDER: for this many seconds in a row. Whole seconds
+  t_arm_s: "1800"        # PLACEHOLDER: an Arm with no stop edge lapses after this
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  comment: ${device_description}
+  project:
+    name: "wkcollis1.top-off-charger"
+    version: "0.10"
+  on_boot:
+    - priority: -200
+      then:
+        - logger.log:
+            level: INFO
+            # R13, 2026-11-24: said V0.5 through V0.6 and V0.7 [source read].
+            # R13, 2026-12-13: said V0.8 in V0.9 and V0.9 B [source read].
+            format: "Top-Off Charger V0.10 DRAFT boot -- switch OFF (ALWAYS_OFF), INA228 @ 0x40, profile P1"
+
+esp32:
+  board: seeed_xiao_esp32c3
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  baud_rate: 0   # USB must NOT be connected with AC on (§5.4)
+
+api:
+  encryption:
+    key: !secret api_key_top_off_charger
+  # FW-8: termination and stops are local; HA is not in the loop. A reboot
+  # mid-session is safe (FW-1) but loses the session. Recovery reboot is the
+  # IDLE-only interval below.
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+    # A reflash resets the CPU, which opens the switch anyway (FW-1). This
+    # ends a running session first so its record is written with an honest
+    # end reason. The record reaches flash through the shutdown path
+    # (globals on_shutdown store, then the preferences syncer's on_shutdown
+    # sync) [I: shutdown order not traced; falsifier: T2's record after an
+    # OTA mid-session reads "stopped: OTA update"].
+    on_begin:
+      - lambda: |-
+          if (id(chg_state) == 1) {          // 1 = CHARGING
+            id(charge_sw).turn_off();
+            id(rec_reason) = 10;             // 10 = R_STOP_OTA
+            id(rec_ah) = id(session_ah_live);
+            id(rec_t_at_v_s) = id(t_at_v_ms) / 1000.0f;
+            id(rec_elapsed_s) = (millis() - id(t_start_ms)) / 1000.0f;
+            id(rec_bms_v) = id(cut_v);       // V0.5: the last cut's pair, NAN if none
+            id(rec_bms_i) = id(cut_i);
+            id(rec_cuts) = id(bms_cuts);
+            id(rec_tail_floor) = id(tail_floor);       // FW-14
+            id(rec_tail_last) = id(tail_last);
+            id(rec_q_settle_ah) = std::isnan(id(q_at_settle)) ? NAN : (id(session_ah_live) - id(q_at_settle));
+            id(rec_idle_off) = id(idle_off_start);
+            id(rec_ah_net) = id(session_ah_net_live);   // V0.7
+            id(rec_q_settle_net_ah) = std::isnan(id(q_at_settle_net)) ? NAN : (id(session_ah_net_live) - id(q_at_settle_net));
+            id(rec_tail_floor_net) = id(tail_floor_net);   // V0.8
+            id(rec_tail_last_net) = id(tail_last_net);
+            const ESPTime t = id(ha_time).utcnow();    // V0.5; 0 = no clock
+            id(rec_end_epoch) = t.is_valid() ? (uint32_t) t.timestamp : 0u;
+            id(rec_edge_off_vb) = NAN;       // V0.5: this edge is not captured
+            id(rec_edge_off_ib) = NAN;
+            id(rec_edge_off_va) = NAN;
+            id(rec_edge_off_ia) = NAN;
+            id(sess_open) = false;           // V0.4. If the shutdown path never flushes,
+                                             // flash still holds it set and the next boot
+                                             // reads FAULT "reset during a session": the
+                                             // [I] above fails loud, not silent
+            id(chg_state) = 0;               // 0 = IDLE: state and switch agree
+            ESP_LOGW("charger", "OTA begin: session stopped, record kept");
+          }
+
+wifi:
+  # Where the TOOLING finds this device. The Device Builder add-on runs in a
+  # container with no mDNS resolver, so top-off-charger.local never resolves
+  # there; every node in H:/esphome carries this key for that reason.
+  # 10.0.0.116 is the address HA's config entry for this MAC
+  # (1c:db:d4:ec:e1:98) connects to [M: core.config_entries, 2026-10-28], and
+  # the API answered there as top-off-charger [M, 2026-10-28]. It changes
+  # nothing the device does: compiled in only as the "Address:" line of the
+  # API, OTA and web server config dumps [M: generated api_server.cpp:373,
+  # ota_esphome.cpp:137, web_server.cpp:433, ESPHome 2026.10.1]. Pair with a
+  # DHCP reservation, or this goes stale when the lease moves.
+  use_address: 10.0.0.116
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  fast_connect: true
+  reboot_timeout: 0s   # FW-8, as api
+  ap:
+    ssid: "${friendly_name} Fallback"
+    password: !secret ap_password
+
+captive_portal:
+
+# §10.1 step 6 reads VBUS and presses Start "in HA or on the ESPHome web page".
+web_server:
+  port: 80
+
+# Crash-loop recovery. Safe mode sets up only what OTA needs, so GPIO4 is never
+# driven and the #2814's pull-down holds the switch OFF; GPIO3 is never driven,
+# so the LED is dark (§5.4's "not running").
+safe_mode:
+  num_attempts: 10
+  reboot_timeout: 5min
+
+# V0.4 (#6): hub for the "Reset Reason" text sensor. It publishes the reason
+# once, from dump_config at boot [M: debug_component.cpp:52-56, 2026.10.0].
+# The session record does not copy it (R10): this entity owns the reason.
+debug:
+
+# V0.5, FW-9: the wall clock for "Last Session End Time", and nothing else. It
+# comes from HA over the API and free-runs after that, so HA down at the end of
+# a session still stamps it; never synced since boot stamps 0, which reads
+# unknown. A float cannot hold an epoch: 128 s spacing at 1.7e9 [D: 2^7].
+time:
+  - platform: homeassistant
+    id: ha_time
+
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  scan: false
+  id: bus_a
+  frequency: 100kHz
+
+# ---------------------------------------------------------------------------
+# Charge enable (FW-1). Only the control tick turns it ON. It is internal: HA
+# cannot switch it. Two other paths may only turn it OFF: OTA on_begin, and
+# the LED renderer's tick watchdog.
+# ---------------------------------------------------------------------------
+switch:
+  - platform: gpio
+    id: charge_sw
+    internal: true
+    restore_mode: ALWAYS_OFF
+    pin:
+      number: GPIO4
+      # 5 / 10 / 20 (default) / 40 mA [M: esp32/gpio.py, 2026.9.1]. ON needs
+      # 0.17 mA [D: 3.3 V / 20 kΩ], so the weakest setting drives it fully.
+      drive_strength: 5mA
+
+output:
+  - platform: gpio
+    id: status_led
+    pin: GPIO3   # D1, active-high through R1 (§5.5). Not a strapping pin.
+
+globals:
+  # ---- State machine. Volatile on purpose: a reboot always lands in IDLE with
+  #      the switch OFF (RQ-4). The session RECORD is the restored set below.
+  #      V0.4: except a reboot that cut a session (sess_open below), which lands
+  #      in FAULT "reset during a session" (tick step 1b). The switch is OFF
+  #      either way.
+  - id: chg_state            # 0 IDLE, 1 CHARGING, 2 DONE (latched), 3 FAULT (latched)
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: cur_reason           # reason for the current latch; codes in the tick lambda
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: req_start            # set by buttons, consumed by the tick (FW-1)
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: req_stop
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: req_ack
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: ready_flag           # FW-3 met on this tick's pair (drives "Ready to charge"); V0.6: and idle settled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # ---- V0.10: profile and armed start (header: V0.10). Volatile: P1 and
+  #      disarmed at every boot. A session's profile is rec_profile (restored).
+  - id: prof_live            # 0 P1, 1 P2: the select's, taken by the tick in IDLE only
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: req_prof             # set by the select's set_action, consumed by the tick; -1 none
+    type: int
+    restore_value: no
+    initial_value: '-1'
+  - id: req_arm              # set by Arm Start, consumed by the tick
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: arm_on               # armed: waiting for the bank charger's stop edge
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: arm_qual             # armed, and VBUS held at or above p2_arm_hi for arm_hi_s
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: arm_t0               # millis() at Arm, for t_arm_s
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: arm_hi_n             # ticks in a row at or above p2_arm_hi
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  # ---- INA228 cycle bookkeeping (header: HOW A TICK WORKS)
+  - id: cyc_seen             # set by the charge sensor's on_value, the cycle's last publish
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: cyc_primed           # a cycle has been armed at least once
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  # ---- Session timing
+  - id: tick_n
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: last_tick_ms         # also the LED renderer's tick watchdog
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: t_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: t_at_v_ms            # FW-6 accumulator: time with VBUS >= V_hold, in credited blocks (V0.5)
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: t_ol_ms              # FW-4 accumulator: time with I > i_overload (cumulative)
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: prev_v               # FW-5: the last sample with current (V0.5; was the last sample)
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: prev_i
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  # ---- V0.5, O18: the open block (header: BMS OPEN)
+  - id: blk_sum              # sum of i_net, every valid CHARGING tick
+    type: double
+    restore_value: no
+    initial_value: '0.0'
+  - id: blk_n
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: blk_t_at_v           # at-voltage ms, moved to t_at_v_ms only if the block is not low
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: blk_tail_sum         # at-voltage raw currents, moved to tail_sum on the same test
+    type: double
+    restore_value: no
+    initial_value: '0.0'
+  - id: blk_tail_n
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # ---- V0.8: the block's CHARGE origin, and the pending block (header: BMS OPEN, V0.8)
+  - id: blk_q0               # CHARGE register (raw LSBs) at the block's start
+    type: int64_t
+    restore_value: no
+    initial_value: '0'
+  - id: blk_t0               # millis() at the block's start
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pend_ok              # the pending block may be credited: no dead block before it
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: pend_t_at_v          # the pending block's blk_t_at_v, blk_tail_sum, blk_tail_n
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pend_tail_sum
+    type: double
+    restore_value: no
+    initial_value: '0.0'
+  - id: pend_tail_n
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pend_q               # its CHARGE delta (C) and length (s) if wholly at voltage, else 0
+    type: double
+    restore_value: no
+    initial_value: '0.0'
+  - id: pend_s
+    type: double
+    restore_value: no
+    initial_value: '0.0'
+  - id: prev_dead            # the block just closed was dead
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: bms_ref_a            # the last two non-low block means. INFINITY at Start, so a
+    type: float              # BMS already open at Start fires. V0.8: the last two non-dead means
+    restore_value: no
+    initial_value: 'INFINITY'
+  - id: bms_ref_b
+    type: float
+    restore_value: no
+    initial_value: 'INFINITY'
+  - id: bms_low_n            # consecutive low blocks. V0.8: unused, no low rule
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: bms_dead_n           # V0.6: consecutive dead blocks, low AND under bms_i_dead
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: bms_cuts             # cuts this session (header: BMS OPEN)
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: cut_v                # the last cut's prev_v / prev_i; NAN if none
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: cut_i
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: session_ah_live      # INA228 CHARGE register, zeroed at Start (FW-9)
+    type: float
+    restore_value: no
+    initial_value: '0.0f'
+  - id: sess_ah_peak         # V0.4 (#2): highest CHARGE this session (tick step 7)
+    type: float
+    restore_value: no
+    initial_value: '0.0f'
+
+  # ---- FW-14 tail floor (report-only; no decision reads these)
+  - id: tail_sum             # sum of at-voltage currents in the open window
+    type: double
+    restore_value: no
+    initial_value: '0.0'
+  - id: tail_n
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: tail_floor           # lowest window mean after settle
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: tail_last            # last completed window mean
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: q_at_settle          # CHARGE register (Ah) when settle was reached
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: idle_off             # live idle-current EWMA (~60 s), switch settled OFF
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: idle_off_start       # idle_off snapshotted at Start
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: idle_n               # V0.6: valid switch-settled-OFF ticks since boot, saturating at
+    type: uint32_t           #   IDLE_SETTLE_TICKS; the Start gate and the net current wait on it
+    restore_value: no
+    initial_value: '0'
+  - id: i_net_pub            # V0.6: this tick's FW-5 i_net, for Charge Current Net
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: session_ah_net_live  # V0.7: session_ah_live less idle_off_start x elapsed (tick step 7);
+    type: float              #   NAN when no offset was snapshotted at Start
+    restore_value: no
+    initial_value: 'NAN'
+  - id: q_at_settle_net      # V0.7: session_ah_net_live when settle was reached
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: tailq_sum            # V0.8: CHARGE (C) and seconds of the whole at-voltage blocks in
+    type: double             #   the open window, for the net window mean
+    restore_value: no
+    initial_value: '0.0'
+  - id: tailq_s
+    type: double
+    restore_value: no
+    initial_value: '0.0'
+  - id: tail_floor_net       # V0.8: lowest net window mean after settle
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: tail_last_net        # V0.8: last completed net window mean
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  # ---- V0.8, FW-13: the switch-OFF block (tick step 5)
+  - id: off_org              # a valid switch-settled-OFF tick has set an origin
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: off_q0               # CHARGE (raw LSBs) and millis() at the origin
+    type: int64_t
+    restore_value: no
+    initial_value: '0'
+  - id: off_t0
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: off_n                # ticks since the origin
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: off_bm               # the last OFF block's mean less the reference (A)
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: off_hot              # that mean was over i_off_floor; held to the next block or ON edge
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  # ---- FW-12 edge capture
+  - id: on_edge_tick
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: off_edge_tick        # also FW-13's settle reference
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: on_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: off_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: on_vb
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: on_ib
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: off_vb
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: off_ib
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+
+  # ---- LED (FW-11): 0 Waiting, 1 Ready, 2 Charging, 3 Final minute, 4 Done, 5 Fault,
+  #      6 Armed (V0.10)
+  - id: led_mode
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: led_t0               # pattern phase origin, reset on every mode change
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  # ---- Housekeeping
+  - id: last_api_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: sync_due_tick        # 0 = none pending
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  # ---- Session record (FW-9): written once when a session ends, then flushed
+  #      to flash on purpose. Restoring globals copy their value to the
+  #      preference cache on their own 1 s poll [M: globals_component.h:29,
+  #      PollingComponent(1000)], and the cache reaches flash only every 60 s
+  #      by default [M: preferences/__init__.py, flash_write_interval]. The
+  #      L6 timer goes OFF right after DONE (§10.1 step 7), so without the
+  #      tick's explicit sync the record could be lost.
+  #      V0.5: also written every ckpt_s while charging, so a cut session keeps
+  #      its last figures, and cleared at Start. A checkpoint changes ~8 values,
+  #      each one NVS blob write; sync() skips the rest [M: esp32/preferences.cpp
+  #      :232-233, is_changed_, 2026.10.1].
+  #      V0.7 adds two to a checkpoint: rec_ah_net, rec_q_settle_net_ah.
+  #      V0.8 adds two more: rec_tail_floor_net, rec_tail_last_net.
+  - id: rec_reason
+    type: int
+    restore_value: yes
+    initial_value: '0'
+  - id: rec_ah
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_t_at_v_s
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_elapsed_s
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_bms_v            # FW-5 pre-step pair of the last cut (V0.5); NAN if none. Until V0.5: NAN unless the session ended in a BMS trip
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_bms_i
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_tail_floor       # FW-14; NAN if settle was never reached
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_tail_last
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_q_settle_ah
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_idle_off
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_ah_net           # V0.7: Session Charge Net; NAN if no offset was snapshotted
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_q_settle_net_ah  # V0.7: Charge After Settle Net; NAN if settle never reached
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_tail_floor_net   # V0.8: Tail Floor Net; NAN if settle was never reached
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_tail_last_net    # V0.8: the last net window mean
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  # ---- V0.5: the rest of what an unplug used to lose. Keyed by name hash like
+  #      sess_open below, so adding these moves nothing. Edge pairs are written
+  #      when published (tick step 8).
+  - id: rec_cuts             # BMS cuts in the session
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+  - id: rec_end_epoch        # UTC seconds; the last checkpoint's if the session was cut;
+    type: uint32_t           # 0 = no clock
+    restore_value: yes
+    initial_value: '0'
+  - id: rec_sessions         # lifetime count of Starts
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+  - id: rec_edge_on_vb
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_edge_on_ib
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_edge_on_va
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_edge_on_ia
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_edge_off_vb
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_edge_off_ib
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_edge_off_va
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  - id: rec_edge_off_ia
+    type: float
+    restore_value: yes
+    initial_value: 'NAN'
+  # ---- V0.4 (#1): a session is open. Set and flushed at Start, cleared when
+  #      end_session writes the record (or OTA on_begin). Set at boot means a
+  #      reset cut the session before it could write its record. A restored
+  #      global is keyed by its name's hash [M: globals_component.h:42,
+  #      2026.10.0], so adding one moves no other global's stored value.
+  #      Blind spot: a reset in the ~1.5 s between Start and the flush.
+  - id: sess_open
+    type: bool
+    restore_value: yes
+    initial_value: 'false'
+  # ---- V0.10: the session's profile (0 P1, 1 P2), written at Start and flushed
+  #      with sess_open. It IS the session's snapshot (R10: no second copy), so a
+  #      reset during a session records the profile it ran. Read clamped to 0/1.
+  #      Keyed by its name's hash, like sess_open: it moves no stored value, and
+  #      a V0.9 B record reads 0, P1, which every V0.9 B session was.
+  - id: rec_profile
+    type: int
+    restore_value: yes
+    initial_value: '0'
+  - id: rec_sessions_p2      # V0.10: lifetime P2 Starts; P1's is rec_sessions less this
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+
+sensor:
+  # -------------------------------------------------------------------------
+  # INA228: CORE. Internal and unfiltered: the tick reads .state, which is the
+  # post-filter value, so a filter here would sit in the safety path. HA gets
+  # the template copies below.
+  # -------------------------------------------------------------------------
+  - platform: ina2xx_i2c
+    id: ina
+    i2c_id: bus_a
+    model: INA228
+    address: 0x40
+    shunt_resistance: 0.015 ohm
+    # CURRENT_LSB = max_current / 2^19 = 10 / 524288 = 19.07 µA; SHUNT_CAL =
+    # 13107.2e6 x 19.07e-6 x 0.015 = 3750, inside 15 bits [D: formulas from
+    # ina2xx_base.cpp:355-356]. Range 0 spans ±163.84 mV / 0.015 Ω = ±10.92 A
+    # [D], and the ADC's own step is 20.8 µA [D: 312.5 nV / 0.015 Ω].
+    max_current: ${ina_max_current} A   # V0.8: a substitution, shared with the tick's CHARGE_LSB_C
+    adc_range: 0
+    # FW-10: 1052 µs x 64 = 67.3 ms per channel (> one 8.3 ms ripple period,
+    # FW-8); bus + shunt + temp = 202 ms per cycle [D].
+    adc_time: 1052us
+    adc_averaging: 64
+    reset_on_boot: true      # an INA228 reset ends the session anyway (FW-1)
+    # R13, 2026-10-22: that comment is wrong when the INA228 resets ALONE (a VS
+    # dropout at its socket, a transient) and the ESP runs on. Its registers
+    # return to power-on defaults, CHARGE restarts at 0, and setup() is the
+    # only writer of ADC_CONFIG and SHUNT_CAL [M: ina2xx_base.cpp:51-79,
+    # 2026.10.0], so V0.1-V0.3 charged on with averaging and current scale
+    # wrong and never knew. reset_on_boot resets the chip at the ESP's boot
+    # only. V0.4 catches it: tick steps 1 and 7.
+    update_interval: never   # armed by the control tick only
+    # R13, 2026-10-22: V0.1-V0.4 gave these four no name:, and `esphome config`
+    # failed on all four ("string value cannot be dictionary or list"). Each is
+    # cv.maybe_simple_value(key=CONF_NAME), which reads a dict WITHOUT name: as
+    # the name itself [M: ina2xx_base/__init__.py and config_validation.py, both
+    # 2026.10.0 and 2026.8.2]. Found by the first config run. internal: true
+    # keeps them out of HA; "Raw" keeps them distinct from the template copies.
+    bus_voltage:
+      name: "INA228 Bus Voltage Raw"
+      id: vbus_raw
+      internal: true
+    current:
+      name: "INA228 Current Raw"
+      id: ibat_raw
+      internal: true
+    temperature:             # die temperature (FW-10)
+      name: "INA228 Die Temperature Raw"
+      id: die_t_raw
+      internal: true
+    charge:                  # Ah from the hardware CHARGE register (FW-9)
+      name: "INA228 Charge Raw"
+      id: hw_charge_ah
+      internal: true
+      on_value:
+        - lambda: 'id(cyc_seen) = true;'   # last publish of the cycle
+
+  # -------------------------------------------------------------------------
+  # HA-facing copies (OBSERVABILITY). Published by the tick at 1 Hz, and NaN
+  # when the tick's pair is not valid. Nothing reads these back.
+  # -------------------------------------------------------------------------
+  - platform: template
+    id: vbus_ha
+    name: "VBUS"
+    unit_of_measurement: V
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: ibat_ha
+    name: "Charge Current"
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: ibat_net_ha
+    name: "Charge Current Net"   # V0.6 (owner, 2026-11-23): I less the idle offset in force
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: pbat_ha
+    name: "Charge Power"       # signed V x I, not the INA228's unsigned POWER register
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: never
+  - platform: template
+    id: pbat_net_ha
+    name: "Charge Power Net"   # V0.7 (owner, 2026-11-23): V x Charge Current Net
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: die_t_ha
+    name: "INA228 Die Temperature"   # enclosure proxy, report-only (FW-10)
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+  - platform: template
+    id: session_ah
+    name: "Session Charge"
+    unit_of_measurement: Ah
+    state_class: measurement
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: session_ah_net_ha
+    name: "Session Charge Net"   # V0.7: Session Charge less the Start offset x elapsed
+    unit_of_measurement: Ah
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: t_at_v_ha
+    name: "Time at Voltage"
+    unit_of_measurement: s
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    id: t_remain_ha
+    name: "Time Remaining at Voltage"
+    unit_of_measurement: s
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    id: t_elapsed_ha
+    name: "Session Elapsed"
+    unit_of_measurement: s
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+
+  # ---- Session record, restored at boot (FW-9)
+  - platform: template
+    id: last_ah
+    name: "Last Session Charge"
+    unit_of_measurement: Ah
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: last_t_at_v
+    name: "Last Session Time at Voltage"
+    unit_of_measurement: s
+    device_class: duration
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    id: last_elapsed
+    name: "Last Session Elapsed"
+    unit_of_measurement: s
+    device_class: duration
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    id: last_cuts
+    name: "Last Session BMS Cuts"    # V0.5 (O18)
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    id: bms_pre_v
+    name: "BMS Trip Pre-Step VBUS"   # FW-5; the last cut's pair (V0.5), NaN if none. Until V0.5: NaN unless the last session ended in a trip
+    unit_of_measurement: V
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: bms_pre_i
+    name: "BMS Trip Pre-Step Current"
+    unit_of_measurement: A
+    accuracy_decimals: 4
+    update_interval: never
+
+  - platform: template
+    id: bms_cuts_ha
+    name: "BMS Cuts"                 # V0.5 (O18): this session, 0 at Start
+    accuracy_decimals: 0
+    update_interval: never
+
+  # ---- FW-14 tail floor (report-only). Raw values: subtract the idle offset
+  #      downstream, as V_batt and R_edge are computed downstream (§6.4).
+  #      V0.7: Charge After Settle Net is the exception, net in the firmware.
+  #      V0.8: so are Tail Window Mean Net, Tail Floor Net and Block Current Net.
+  - platform: template
+    id: tail_mean_ha
+    name: "Tail Window Mean"
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: tail_floor_ha
+    name: "Tail Floor"
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: tail_mean_net_ha
+    name: "Tail Window Mean Net"     # V0.8: the window's CHARGE delta less the Start offset
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: tail_floor_net_ha
+    name: "Tail Floor Net"           # V0.8: the lowest Tail Window Mean Net after settle
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: blk_net_ha
+    name: "Block Current Net"        # V0.8: each 10 s block's CHARGE mean, net. Charging: FW-5's
+    unit_of_measurement: A           #   block less the Start offset. Switch OFF: FW-13's block less
+    device_class: current            #   the last session's offset. NaN with no offset to subtract
+    state_class: measurement
+    accuracy_decimals: 6
+    update_interval: never
+  - platform: template
+    id: q_settle_ha
+    name: "Charge After Settle"
+    unit_of_measurement: Ah
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: q_settle_net_ha
+    name: "Charge After Settle Net"   # V0.7: Charge After Settle less the offset over the same span
+    unit_of_measurement: Ah
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: idle_off_ha
+    name: "Idle Current Offset"       # live, in IDLE, every 10 s; V0.6: DONE and FAULT too
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: sess_idle_off_ha
+    name: "Session Idle Offset"       # the offset snapshotted at Start
+    unit_of_measurement: A
+    device_class: current
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: last_tail_floor
+    name: "Last Session Tail Floor"
+    unit_of_measurement: A
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: last_tail_last
+    name: "Last Session Final Window Mean"
+    unit_of_measurement: A
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: last_tail_floor_net
+    name: "Last Session Tail Floor Net"            # V0.8
+    unit_of_measurement: A
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: last_tail_last_net
+    name: "Last Session Final Window Mean Net"     # V0.8
+    unit_of_measurement: A
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: last_q_settle
+    name: "Last Session Charge After Settle"
+    unit_of_measurement: Ah
+    accuracy_decimals: 5
+    update_interval: never
+  - platform: template
+    id: last_idle_off
+    name: "Last Session Idle Offset"
+    unit_of_measurement: A
+    accuracy_decimals: 5
+    update_interval: never
+
+  # ---- FW-12 edge pairs: all four of an edge are published in the same tick.
+  #      R_edge = dV/dI is computed downstream, not here.
+  - platform: template
+    id: edge_on_vb
+    name: "Edge ON VBUS Before"
+    unit_of_measurement: V
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: edge_on_ib
+    name: "Edge ON Current Before"
+    unit_of_measurement: A
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: edge_on_va
+    name: "Edge ON VBUS After"
+    unit_of_measurement: V
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: edge_on_ia
+    name: "Edge ON Current After"
+    unit_of_measurement: A
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: edge_off_vb
+    name: "Edge OFF VBUS Before"
+    unit_of_measurement: V
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: edge_off_ib
+    name: "Edge OFF Current Before"
+    unit_of_measurement: A
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: edge_off_va
+    name: "Edge OFF VBUS After"
+    unit_of_measurement: V
+    accuracy_decimals: 4
+    update_interval: never
+  - platform: template
+    id: edge_off_ia
+    name: "Edge OFF Current After"
+    unit_of_measurement: A
+    accuracy_decimals: 4
+    update_interval: never
+
+  # V0.4 (#6): with "Reset Reason", tells a reset from a long Wi-Fi gap.
+  - platform: uptime
+    name: "Uptime"             # seconds since boot, every 60 s (component defaults)
+
+  # ---- V0.5: node health (owner, 2026-10-30), the same set as the other nodes
+  - platform: wifi_signal
+    name: "WiFi Signal"        # RSSI
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: debug
+    free:
+      name: "Free Heap"
+      entity_category: diagnostic
+    loop_time:
+      name: "Loop Time"        # the longest loop pass; the tick's cycle margin depends on it
+      entity_category: diagnostic
+  - platform: internal_temperature
+    name: "CPU Temperature"    # node health only. FW-10 rejects it as the enclosure proxy
+    entity_category: diagnostic
+  - platform: template
+    id: sessions_ha
+    name: "Sessions Started"   # lifetime, from flash
+    state_class: total_increasing
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+  - platform: template
+    id: sessions_p2_ha
+    name: "Sessions Started P2"   # V0.10: lifetime P2 Starts, from flash
+    state_class: total_increasing
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+  - platform: template
+    id: flush_ms_ha
+    name: "Flash Flush Time"   # blocks the tick: must stay well under ~372 ms [D: 500 - 128]
+    unit_of_measurement: ms
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: template
+    id: state_txt
+    name: "Charger State"
+    update_interval: never
+  - platform: template
+    id: reason_txt
+    name: "Fault Reason"
+    update_interval: never
+  - platform: template
+    id: led_txt
+    name: "LED Mode"              # lets HA check "LED pattern matches state" in every test
+    update_interval: never
+  - platform: template
+    id: last_reason_txt
+    name: "Last Session End"
+    update_interval: never
+  - platform: template
+    id: last_end_time_txt
+    name: "Last Session End Time"  # V0.5. A cut session: the last checkpoint's time
+    device_class: timestamp        # ISO 8601 with Z. "" reads unknown in HA [M:
+    update_interval: never         # esphome/sensor.py:141-142, util/dt.py:230-238, 2026.10.4]
+  - platform: template
+    id: arm_txt
+    name: "Arm Status"             # V0.10: armed start (P2)
+    update_interval: never
+  - platform: template
+    id: last_profile_txt
+    name: "Last Session Profile"   # V0.10: from the record
+    update_interval: never
+  - platform: version              # V0.5: node health
+    name: "ESPHome Version"
+    entity_category: diagnostic
+  - platform: wifi_info            # V0.5: node health
+    ip_address:
+      name: "IP Address"
+      entity_category: diagnostic
+  - platform: debug              # V0.4 (#6): e.g. "power-on event", "task
+    reset_reason:                # watchdog", "brownout" [M: debug_esp32.cpp:26-43,
+      name: "Reset Reason"       # 2026.10.0]. Which one an AC cut gives is T9's [I]
+
+binary_sensor:
+  - platform: template
+    id: start_ok_bin
+    name: "Start Permitted"
+  - platform: template
+    id: sw_bin
+    name: "Charge Switch"         # commanded state, read-only
+  - platform: status              # V0.5: node health
+    name: "Status"
+    entity_category: diagnostic
+
+select:
+  # V0.10: the profile. optimistic: false, so a choice only fires set_action;
+  # the tick takes it (IDLE, not armed) and publishes the profile in force
+  # [S: template_select.cpp, select.h:37,60, 2026.11.3].
+  - platform: template
+    id: profile_sel
+    name: "Profile"
+    options:
+      - "P1 UPS 10 Ah"
+      - "P2 Bank 500 Ah"
+    initial_option: "P1 UPS 10 Ah"
+    optimistic: false
+    restore_value: false
+    set_action:
+      - lambda: |-
+          const auto ix = id(profile_sel).index_of(x.c_str(), x.size());
+          id(req_prof) = ix.has_value() ? (int) *ix : -1;
+
+button:
+  - platform: template
+    name: "Start"
+    on_press:
+      - lambda: 'id(req_start) = true;'
+  - platform: template
+    name: "Arm Start"              # V0.10: P2 armed start (header: V0.10 (5))
+    on_press:
+      - lambda: 'id(req_arm) = true;'
+  - platform: template
+    name: "Stop"
+    on_press:
+      - lambda: 'id(req_stop) = true;'
+  - platform: template
+    name: "Acknowledge"
+    on_press:
+      - lambda: 'id(req_ack) = true;'
+
+interval:
+  # =========================================================================
+  # CONTROL TICK (CORE). The only place the switch is turned ON (FW-1).
+  # 500 ms is load-bearing: FW-12's after-edge rule needs >= 270 ms per tick,
+  # and the cycle margin above needs it well above ~128 ms.
+  # =========================================================================
+  - interval: 500ms
+    then:
+      - lambda: |-
+          static const char *const TAG = "charger";
+          enum { ST_IDLE = 0, ST_CHARGING = 1, ST_DONE = 2, ST_FAULT = 3 };
+          enum { R_NONE = 0, R_DONE, R_OVERVOLTAGE, R_OVERCURRENT, R_OVERLOAD, R_TMAX,
+                 R_SENSOR, R_BMS_TRIP, R_SWITCH_ON, R_STOP_USER, R_STOP_OTA, R_INTERNAL,
+                 R_LOST_RESET, R_INA_RESET,     // V0.4. rec_reason is restored: append, never renumber
+                 R_BMS_OPEN,                    // V0.5
+                 R_PATH_OPEN };                 // V0.10
+          static const char *const REASON[] = {
+            "none",
+            "done: time at voltage reached",
+            "over-voltage: VBUS above ceiling",
+            "over-current: I above I_max",
+            "overload: pack not pre-charged",
+            "T_max reached",
+            "sensor: INA228 read failed, stale, or VBUS collapsed",
+            "BMS trip (or fuse / QD open)",
+            "switch conducting while commanded OFF - cut AC",
+            "stopped: user",
+            "stopped: OTA update",
+            "internal: state and switch disagree",
+            "reset during a session: record incomplete (see Reset Reason)",
+            "INA228 reset: configuration or CHARGE lost - cycle AC",
+            "BMS open too long (or fuse / QD open): no current at the tail",
+            "charge path open (fuse / lug / connector)"};   // V0.10: P2's FW-5
+          enum { LED_WAITING = 0, LED_READY, LED_CHARGING, LED_FINAL, LED_DONE, LED_FAULT,
+                 LED_ARMED };                   // V0.10
+          static const char *const LED_TXT[] = {
+            "Waiting", "Ready to charge", "Charging", "Final minute", "Done", "Fault", "Armed"};
+          static const char *const ST_TXT[] = {"IDLE", "CHARGING", "DONE", "FAULT"};
+          auto rtxt = [&](int r) -> const char * {
+            return (r >= R_NONE && r <= R_PATH_OPEN) ? REASON[r] : "unknown";
+          };
+
+          const float V_CEIL = ${v_ceiling}f;
+          // V0.10: v_start_min, v_start_max, bms_i_dead, bms_open_max_s, T_hold and
+          // T_max are per profile (PROF, below). The charging floor is its own.
+          const float V_BUS_FLOOR = ${v_bus_floor}f;
+          const float V_HOLD = ${v_hold}f;
+          const float I_MAX = ${i_max}f;
+          const float I_OL = ${i_overload}f;
+          const float BMS_I_FROM = ${bms_i_from}f;
+          // V0.8: BMS_I_OPEN retired with bms_i_open (no low rule).
+          const uint32_t BMS_BLOCK_TICKS = ${bms_block_s}u * 2u;       // 2 ticks per second
+          // V0.10: BMS_OPEN_BLOCKS and BMS_I_DEAD (V0.6) are PROF's bms_open_blocks
+          // and bms_i_dead; FW-5 is still armed at twice dead (V0.8), step 7a.
+          const uint32_t BMS_CUT_N = ${bms_cut_n}u;                    // V0.9: dead blocks in a row to a cut
+          const float BMS_I_PAIR = ${bms_i_pair}f;                     // V0.8: prev_v/prev_i, report-only
+          const double CHARGE_LSB_C = std::ldexp((double) ${ina_max_current}, -19);   // V0.8: C per LSB
+          const uint32_t IDLE_SETTLE_TICKS = ${idle_settle_s}u * 2u;   // V0.6, 2 ticks per second
+          const float I_OFF_FLOOR = ${i_off_floor}f;
+          const uint32_t T_OL_MS = ${t_ol_s}u * 1000u;
+          const uint32_t FINAL_LEAD_MS = ${final_lead_s}u * 1000u;
+          const uint32_t TAIL_SETTLE_MS = ${tail_settle_s}u * 1000u;
+          const uint32_t TAIL_WINDOW_TICKS = ${tail_window_s}u * 2u;   // 2 ticks per second
+          const uint32_t CKPT_TICKS = ${ckpt_s}u * 2u;
+          // ---- V0.10: profiles (header: V0.10). PL, the select's, gates IDLE
+          //      (Ready, Start, Arm); PS, the record's (rec_profile), governs a
+          //      session and its record. Start points PS at PL. Names are the
+          //      select's options (R10: one copy).
+          struct Prof {
+            float v_start_min, v_start_max, bms_i_dead;
+            uint32_t t_hold_ms, t_max_ms, bms_open_blocks;
+          };
+          static const Prof PROF[2] = {
+            {${v_start_min}f, ${v_start_max}f, ${bms_i_dead}f,
+             ${t_hold_s}u * 1000u, ${t_max_s}u * 1000u, ${bms_open_max_s}u / ${bms_block_s}u},
+            {${p2_v_start_min}f, ${p2_v_start_max}f, ${p2_bms_i_dead}f,
+             ${p2_t_hold_s}u * 1000u, ${p2_t_max_s}u * 1000u, ${p2_bms_open_max_s}u / ${bms_block_s}u}};
+          int prof_l = (id(prof_live) == 1) ? 1 : 0;
+          const Prof *PL = &PROF[prof_l];
+          const Prof *PS = &PROF[(id(rec_profile) == 1) ? 1 : 0];
+          auto pname = [&](const Prof *p) -> const char * {
+            return id(profile_sel).option_at((size_t) (p - PROF));
+          };
+          const float ARM_HI = ${p2_arm_hi}f;
+          const uint32_t ARM_HI_TICKS = ${arm_hi_s}u * 2u;             // 2 ticks per second
+          const uint32_t T_ARM_MS = ${t_arm_s}u * 1000u;
+
+          // ---- 0. timing. dt is capped: a stalled loop never earns hold time
+          //         it cannot vouch for (safe direction: the hold runs longer).
+          //         T_max uses absolute time, so the cap never extends it.
+          const uint32_t now = millis();
+          uint32_t dt = (id(last_tick_ms) == 0u) ? 0u : (now - id(last_tick_ms));
+          if (dt > 2000u) dt = 2000u;
+          id(last_tick_ms) = now;
+          const uint32_t tk = ++id(tick_n);
+
+          // ---- 1. consume the cycle armed on the previous tick
+          const float v = id(vbus_raw).state;
+          const float i = id(ibat_raw).state;
+          const bool seen = id(cyc_seen);
+          id(cyc_seen) = false;
+          const bool have_data = id(cyc_primed);   // false only on the first tick
+          const bool fresh = have_data && seen && !id(ina).status_has_warning() &&
+                             !id(ina).is_failed() && !std::isnan(v) && !std::isnan(i);
+          // V0.4 (#2): read ADC_CONFIG and SHUNT_CAL back. Only the component's
+          // setup() writes them [M: ina2xx_base.cpp:51-79, 2026.10.0], so after
+          // the first good read they must never change: a change is the chip
+          // resetting under a running ESP (power-on defaults). The reference is
+          // the chip's own value, not a copy of the ina2xx_i2c block (R10); T16
+          // checks once that it is 0xFB6B / 3750 [D, see that block].
+          static uint32_t cfg_ref = 0u;             // 0 = not yet read (MODE 0xF: never 0)
+          uint16_t adc_cfg = 0, shunt_cal = 0;
+          bool cfg_read = true, cfg_ok = true;
+          // V0.8: and the CHARGE register, raw. Its sensor's float holds Ah, and its
+          // step is ~0.011 mA over a 10 s block in a 0.25-0.5 Ah session [D: float
+          // ulp 3e-8 Ah]; the raw count's is CURRENT_LSB C, 1.9 uA over 10 s [D].
+          // 40 bits, big-endian, two's complement (header, V0.8's source read).
+          int64_t q_raw = 0;
+          if (fresh) {
+            uint8_t qb[5] = {0, 0, 0, 0, 0};
+            cfg_read = id(ina).read_byte_16(ina2xx_base::REG_ADC_CONFIG, &adc_cfg) &&
+                       id(ina).read_byte_16(ina2xx_base::REG_SHUNT_CAL, &shunt_cal) &&
+                       id(ina).read_register(ina2xx_base::REG_CHARGE, qb, 5) == i2c::ERROR_OK;   // V0.8
+            uint64_t qu = 0;
+            for (int k = 0; k < 5; k++) qu = (qu << 8) | qb[k];
+            q_raw = (int64_t) (qu << 24) >> 24;
+            if (cfg_read) {
+              const uint32_t cfg = ((uint32_t) adc_cfg << 16) | shunt_cal;
+              if (cfg_ref == 0u) {
+                cfg_ref = cfg;
+                ESP_LOGI(TAG, "INA228 configuration: ADC_CONFIG 0x%04X, SHUNT_CAL %u (T16: 0xFB6B, 3750)",
+                         (unsigned) adc_cfg, (unsigned) shunt_cal);
+              }
+              cfg_ok = (cfg == cfg_ref);
+            }
+          }
+
+          int st = id(chg_state);
+          const int st_at_entry = st;
+
+          // ---- helpers. Both leave the switch OFF; only end_session writes the record.
+          // V0.5: and the checkpoint (step 7b), through this one writer, so the
+          // two cannot drift (R10). OTA on_begin keeps its own copy, as before.
+          auto fill_record = [&]() {
+            id(rec_ah) = id(session_ah_live);
+            id(rec_t_at_v_s) = id(t_at_v_ms) / 1000.0f;
+            id(rec_elapsed_s) = (now - id(t_start_ms)) / 1000.0f;
+            id(rec_bms_v) = id(cut_v);              // FW-5: the last cut's pair, NAN if none
+            id(rec_bms_i) = id(cut_i);
+            id(rec_cuts) = id(bms_cuts);
+            id(rec_tail_floor) = id(tail_floor);    // FW-14; NAN if settle never reached
+            id(rec_tail_last) = id(tail_last);
+            id(rec_q_settle_ah) = std::isnan(id(q_at_settle)) ? NAN : (id(session_ah_live) - id(q_at_settle));
+            id(rec_idle_off) = id(idle_off_start);
+            id(rec_ah_net) = id(session_ah_net_live);   // V0.7
+            id(rec_q_settle_net_ah) = std::isnan(id(q_at_settle_net)) ? NAN : (id(session_ah_net_live) - id(q_at_settle_net));
+            id(rec_tail_floor_net) = id(tail_floor_net);   // V0.8
+            id(rec_tail_last_net) = id(tail_last_net);
+            const ESPTime t = id(ha_time).utcnow();
+            id(rec_end_epoch) = t.is_valid() ? (uint32_t) t.timestamp : 0u;   // 0 = no clock
+          };
+          auto publish_end_time = [&]() {
+            const uint32_t e = id(rec_end_epoch);
+            if (e == 0u) {
+              id(last_end_time_txt).publish_state("");   // HA: unknown
+              return;
+            }
+            ESPTime t = ESPTime::from_epoch_utc((time_t) e);
+            char buf[ESPTime::STRFTIME_BUFFER_SIZE];
+            t.strftime_to(std::span<char, ESPTime::STRFTIME_BUFFER_SIZE>(buf), "%Y-%m-%dT%H:%M:%SZ");
+            id(last_end_time_txt).publish_state(buf);
+          };
+          auto end_session = [&](int reason) {
+            if (id(charge_sw).state) {
+              id(charge_sw).turn_off();
+              id(off_edge_tick) = tk;              // FW-12 "before" = this tick's pair
+              id(off_vb) = fresh ? v : NAN;
+              id(off_ib) = fresh ? i : NAN;
+              id(off_pending) = true;
+            }
+            id(rec_reason) = reason;
+            // V0.4 (#1): after a reset the live values are boot values (0), not
+            // the lost session's, so the record says unknown. The FW-14 fields
+            // are NAN after a boot already.
+            // V0.5: the record says what the last checkpoint wrote (Start cleared
+            // it, so "unknown" now means cut before the first checkpoint).
+            const bool lost = (reason == R_LOST_RESET);
+            if (!lost) fill_record();
+            id(sess_open) = false;                  // flushed with the record, below
+            id(sync_due_tick) = tk + 3u;            // >= 1 s: globals store first (see globals)
+            if (reason == R_DONE) st = ST_DONE;
+            else if (reason == R_STOP_USER || reason == R_STOP_OTA) st = ST_IDLE;
+            else st = ST_FAULT;
+            id(cur_reason) = (st == ST_IDLE) ? R_NONE : reason;
+            if (st == ST_FAULT)
+              ESP_LOGE(TAG, "Session FAULT: %s (VBUS %.4f V, I %.4f A)", rtxt(reason), v, i);
+            else
+              ESP_LOGI(TAG, "Session end: %s", rtxt(reason));
+            ESP_LOGI(TAG, "  record: %.5f Ah, %.0f s at voltage, %.0f s elapsed, %u BMS cuts",
+                     id(rec_ah), id(rec_t_at_v_s), id(rec_elapsed_s), (unsigned) id(rec_cuts));
+            id(session_ah).publish_state(id(rec_ah));
+            id(session_ah_net_ha).publish_state(id(rec_ah_net));   // V0.7
+            id(t_at_v_ha).publish_state(id(rec_t_at_v_s));
+            {                                       // V0.9 (P27 k): S23's DONE left 9.752 s here
+              const float rem_s = (PS->t_hold_ms / 1000.0f) - id(rec_t_at_v_s);   // V0.10: PS
+              id(t_remain_ha).publish_state(std::isnan(rem_s) ? NAN : (rem_s < 0.0f ? 0.0f : rem_s));
+            }
+            id(t_elapsed_ha).publish_state(id(rec_elapsed_s));
+            id(last_reason_txt).publish_state(rtxt(id(rec_reason)));
+            id(last_profile_txt).publish_state(pname(PS));   // V0.10
+            id(last_ah).publish_state(id(rec_ah));
+            id(last_t_at_v).publish_state(id(rec_t_at_v_s));
+            id(last_elapsed).publish_state(id(rec_elapsed_s));
+            id(bms_pre_v).publish_state(id(rec_bms_v));
+            id(bms_pre_i).publish_state(id(rec_bms_i));
+            id(last_tail_floor).publish_state(id(rec_tail_floor));
+            id(last_tail_last).publish_state(id(rec_tail_last));
+            id(last_tail_floor_net).publish_state(id(rec_tail_floor_net));   // V0.8
+            id(last_tail_last_net).publish_state(id(rec_tail_last_net));
+            id(blk_net_ha).publish_state(NAN);      // V0.8: switch OFF; FW-13's blocks follow
+            id(last_q_settle).publish_state(id(rec_q_settle_ah));
+            id(last_idle_off).publish_state(id(rec_idle_off));
+            id(last_cuts).publish_state(id(rec_cuts));
+            publish_end_time();
+            if (!std::isnan(id(rec_q_settle_ah))) id(q_settle_ha).publish_state(id(rec_q_settle_ah));
+            if (!std::isnan(id(rec_q_settle_net_ah))) id(q_settle_net_ha).publish_state(id(rec_q_settle_net_ah));   // V0.7
+            ESP_LOGI(TAG, "  tail: floor %.5f A, final window %.5f A, %.5f Ah after settle, idle offset %.5f A",
+                     id(rec_tail_floor), id(rec_tail_last), id(rec_q_settle_ah), id(rec_idle_off));
+            ESP_LOGI(TAG, "  net (V0.7): %.5f Ah, %.5f Ah after settle", id(rec_ah_net), id(rec_q_settle_net_ah));
+            ESP_LOGI(TAG, "  net tail (V0.8): floor %.5f A, final window %.5f A",
+                     id(rec_tail_floor_net), id(rec_tail_last_net));
+          };
+          auto latch_fault = [&](int reason) {      // outside a session: no record
+            if (id(charge_sw).state) id(charge_sw).turn_off();
+            if (st == ST_FAULT && id(cur_reason) != R_NONE)
+              ESP_LOGW(TAG, "  supersedes latched reason: %s", rtxt(id(cur_reason)));
+            st = ST_FAULT;
+            id(cur_reason) = reason;
+            ESP_LOGE(TAG, "FAULT: %s (VBUS %.4f V, I %.4f A)", rtxt(reason), v, i);
+          };
+
+          // ---- 1b. V0.4 (#1): a session still open in flash at boot was cut by
+          //          a reset (AC loss, the L6 timer, a watchdog, a crash) before it
+          //          wrote its record. Latch FAULT and record that, instead of
+          //          booting to Waiting with the previous session's record showing.
+          if (tk == 1u && id(sess_open)) end_session(R_LOST_RESET);
+
+          // ---- 2. operator requests. Consumed here, so this tick is the only
+          //         writer of the switch (FW-1).
+          const bool want_start = id(req_start);
+          const bool want_stop = id(req_stop);
+          const bool want_ack = id(req_ack);
+          id(req_start) = false;
+          id(req_stop) = false;
+          id(req_ack) = false;
+          if (want_ack) {
+            if (st == ST_DONE || st == ST_FAULT) {
+              ESP_LOGI(TAG, "Acknowledged %s (%s)", ST_TXT[st], rtxt(id(cur_reason)));
+              st = ST_IDLE;
+              id(cur_reason) = R_NONE;   // a condition that persists re-latches below, this tick
+            } else {
+              ESP_LOGW(TAG, "Acknowledge ignored: nothing latched (%s)", ST_TXT[st]);
+            }
+          }
+          // ---- 2b. V0.10: profile and Arm requests (header: V0.10). The profile
+          //          changes only in IDLE and not armed, so a session, a latch or
+          //          an Arm keeps the profile it began with (§4.1).
+          const bool want_arm = id(req_arm);
+          const int want_prof = id(req_prof);
+          id(req_arm) = false;
+          id(req_prof) = -1;
+          if (want_prof == 0 || want_prof == 1) {
+            if (want_prof != prof_l) {
+              if (st != ST_IDLE || id(arm_on)) {
+                ESP_LOGW(TAG, "Profile change refused: %s%s; stays %s", ST_TXT[st],
+                         id(arm_on) ? ", armed" : "", pname(PL));
+              } else {
+                prof_l = want_prof;
+                id(prof_live) = prof_l;
+                PL = &PROF[prof_l];
+                ESP_LOGI(TAG, "Profile: %s", pname(PL));
+              }
+            }
+            id(profile_sel).publish_state((size_t) prof_l);   // a refused choice snaps back
+          }
+
+          // ---- 3. invariant: the switch is ON exactly when the state is CHARGING.
+          //         The LED shows the state, so this keeps it honest about the switch.
+          if (st != ST_CHARGING && id(charge_sw).state) {
+            latch_fault(R_INTERNAL);
+          } else if (st == ST_CHARGING && !id(charge_sw).state) {
+            end_session(R_INTERNAL);      // e.g. the LED renderer's tick watchdog opened it
+          }
+
+          // ---- 4. sensor validity (FW-4), in EVERY state (rev 0.9). In IDLE this
+          //         latches FAULT too, so the LED never shows Waiting on a pack it
+          //         cannot read. While charging, VBUS below v_bus_floor (V0.10; was
+          //         v_start_min) is either a
+          //         failed read (published as 0, header (b)) or a collapsed bus.
+          //         V0.4 (#2): so is a failed configuration read-back (step 1),
+          //         and a changed configuration is FAULT "INA228 reset". Only an
+          //         AC cycle clears that: the next boot's setup() rewrites it.
+          // R13, 2026-11-24: V0.4-V0.7 left cfg_read out of valid, so a failed
+          // read-back kept the tick valid and the read-back branch below could not
+          // run [source read]. V0.8 needs it: a failed CHARGE read (step 1) would
+          // hand FW-5 and FW-13 a delta from 0.
+          const bool valid = fresh && cfg_read && cfg_ok && !(st == ST_CHARGING && v < V_BUS_FLOOR);   // V0.10
+          if (have_data && !valid) {
+            if (!fresh)
+              ESP_LOGE(TAG, "INA228 cycle not valid: seen=%d warning=%d failed=%d V=%.4f I=%.4f",
+                       (int) seen, (int) id(ina).status_has_warning(), (int) id(ina).is_failed(), v, i);
+            else if (!cfg_read)
+              ESP_LOGE(TAG, "INA228 configuration or CHARGE read-back failed (I2C)");   // V0.8: or CHARGE
+            else if (!cfg_ok)
+              ESP_LOGE(TAG, "INA228 configuration changed: ADC_CONFIG 0x%04X, SHUNT_CAL %u (was 0x%04X, %u)",
+                       (unsigned) adc_cfg, (unsigned) shunt_cal, (unsigned) (cfg_ref >> 16), (unsigned) (cfg_ref & 0xFFFFu));
+            else
+              ESP_LOGE(TAG, "VBUS %.4f V below %.1f V while charging", v, V_BUS_FLOOR);
+            const int r = (fresh && cfg_read && !cfg_ok) ? R_INA_RESET : R_SENSOR;
+            if (st == ST_CHARGING) end_session(r);
+            else if (st != ST_FAULT) latch_fault(r);
+          }
+
+          // ---- 5. FW-13: current with the switch commanded OFF. Settled = two
+          //         ticks after the last OFF edge (the after-edge rule, header), and
+          //         at boot the switch has been OFF since reset. The firmware cannot
+          //         open a shorted #2814; it announces it, and L6 ends it.
+          //         V0.8: the test is on a bms_block_s block's CHARGE mean less
+          //         rec_idle_off (the last session's Start offset, restored at
+          //         boot; 0 when there is none), not on one tick. Not the live EWMA:
+          //         step 5b folds a failed-on current into it. A FAULT takes up to
+          //         one block, ~11 s from settled, for a current there from the edge.
+          //         A current I (net) that starts mid-block fires at the end of the
+          //         first block whose mean, the on-fraction x I, reaches i_off_floor
+          //         F: within about 10 s x (1 + F/I) of its onset [D], 10.3 s at
+          //         1.66 mA and under ~20 s for any I above F [harness test08 2g,
+          //         +0.06 mA: 22 ticks]. off_hot holds to the next
+          //         block, so an Ack re-latches on the same tick while the current
+          //         persists. A hot block also restarts idle_n: 5b took that block
+          //         in, so Start waits idle_settle_s again (step 6).
+          const bool off_settled = !id(charge_sw).state && (tk - id(off_edge_tick) >= 2u);
+          if (!(valid && off_settled)) {
+            id(off_org) = false;
+            id(off_n) = 0u;
+            if (!off_settled) id(off_hot) = false;
+          } else if (!id(off_org)) {
+            id(off_q0) = q_raw;
+            id(off_t0) = now;
+            id(off_n) = 0u;
+            id(off_org) = true;
+          } else if (++id(off_n) >= BMS_BLOCK_TICKS) {
+            const float off_ref = std::isnan(id(rec_idle_off)) ? 0.0f : id(rec_idle_off);
+            const double off_s = (now - id(off_t0)) / 1000.0;
+            id(off_bm) = (float) ((double) (q_raw - id(off_q0)) * CHARGE_LSB_C / off_s) - off_ref;
+            id(off_hot) = (id(off_bm) > I_OFF_FLOOR);
+            if (id(off_hot)) id(idle_n) = 0u;
+            id(blk_net_ha).publish_state(std::isnan(id(rec_idle_off)) ? NAN : id(off_bm));
+            id(off_q0) = q_raw;
+            id(off_t0) = now;
+            id(off_n) = 0u;
+          }
+          if (valid && off_settled && id(off_hot) && id(cur_reason) != R_SWITCH_ON) {
+            ESP_LOGE(TAG, "FW-13: %.5f A over a %u s block with the switch commanded OFF",
+                     id(off_bm), (unsigned) (BMS_BLOCK_TICKS / 2u));
+            latch_fault(R_SWITCH_ON);
+          }
+
+          // ---- 5b. FW-14 idle offset (report-only). IDLE with the switch settled
+          //          OFF, so the true current is 0 (FW-13's argument). EWMA with a
+          //          120-tick (~60 s) time constant.
+          //          V0.6: any state with the switch settled OFF, except a switch
+          //          that conducts while OFF (R_SWITCH_ON, latched in step 5 first).
+          //          V0.5 ran it in IDLE only, so DONE froze it. idle_n counts these
+          //          ticks for the Start gate (step 6) and Charge Current Net.
+          if (valid && off_settled && id(cur_reason) != R_SWITCH_ON) {
+            id(idle_off) = std::isnan(id(idle_off)) ? i : id(idle_off) + (i - id(idle_off)) / 120.0f;
+            if (id(idle_n) < IDLE_SETTLE_TICKS) id(idle_n)++;
+          }
+
+          // ---- 6. IDLE: the start gate (FW-3), on this tick's pair only.
+          //         NaN cannot pass: every comparison with NaN is false.
+          id(ready_flag) = (st == ST_IDLE) && valid && (v > PL->v_start_min) && (v < PL->v_start_max) &&
+                           (id(idle_n) >= IDLE_SETTLE_TICKS);   // V0.6 (owner): offset settled
+          // ---- 6a. V0.10: armed start (P2; header: V0.10 (5)). Arm in P2 while the
+          //          bank charger holds VBUS above the Start window; qualify on VBUS
+          //          at or above ARM_HI for ARM_HI_TICKS in a row; then start on the
+          //          first Ready tick, through the same Start code as the button.
+          bool auto_start = false, stop_disarmed = false;
+          if (want_arm) {
+            if (want_stop)
+              ESP_LOGW(TAG, "Arm cancelled: Stop pressed on the same tick");
+            else if (id(arm_on))
+              ESP_LOGW(TAG, "Arm ignored: already armed");
+            else if (st != ST_IDLE)
+              ESP_LOGW(TAG, "Arm refused: state %s", ST_TXT[st]);
+            else if (PL != &PROF[1])
+              ESP_LOGW(TAG, "Arm refused: profile %s (armed start is P2's)", pname(PL));
+            else if (!valid)
+              ESP_LOGW(TAG, "Arm refused: no valid INA228 reading");
+            else if (id(idle_n) < IDLE_SETTLE_TICKS)
+              ESP_LOGW(TAG, "Arm refused: idle offset settling, %u of %u s of idle readings",
+                       (unsigned) (id(idle_n) / 2u), (unsigned) (IDLE_SETTLE_TICKS / 2u));
+            else if (!(v > PL->v_start_max))
+              ESP_LOGW(TAG, "Arm refused: VBUS %.3f V <= V_start_max %.3f V (bank not on charge: use Start)",
+                       v, PL->v_start_max);
+            else {
+              id(arm_on) = true;
+              id(arm_qual) = false;
+              id(arm_hi_n) = 0u;
+              id(arm_t0) = now;
+              ESP_LOGI(TAG, "Armed: VBUS %.4f V; qualifies at >= %.3f V for %u s; lapses in %u s",
+                       v, ARM_HI, (unsigned) (ARM_HI_TICKS / 2u), (unsigned) (T_ARM_MS / 1000u));
+            }
+          }
+          if (id(arm_on)) {
+            const char *why = nullptr;
+            if (want_stop) { why = "stopped: user"; stop_disarmed = true; }
+            else if (st != ST_IDLE) why = "state left IDLE";
+            else if ((now - id(arm_t0)) > T_ARM_MS) why = "lapsed: no stop edge within T_arm";
+            else if (!id(arm_qual)) {
+              if (valid && v >= ARM_HI) {
+                if (++id(arm_hi_n) >= ARM_HI_TICKS) {
+                  id(arm_qual) = true;
+                  ESP_LOGI(TAG, "Arm qualified: VBUS %.4f V >= %.3f V for %u s", v, ARM_HI,
+                           (unsigned) (ARM_HI_TICKS / 2u));
+                }
+              } else {
+                id(arm_hi_n) = 0u;
+              }
+            } else if (id(ready_flag)) {
+              auto_start = true;
+            } else if (valid && !(v > PL->v_start_min)) {
+              why = "missed: VBUS fell through V_start_min with no Ready tick";
+            }
+            if (why != nullptr) {
+              id(arm_on) = false;
+              id(arm_qual) = false;
+              ESP_LOGW(TAG, "Disarmed: %s (VBUS %.4f V)", why, v);
+            }
+          }
+          bool just_started = false;
+          // V0.3 (2026-10-22): Stop beats Start. V0.2 tested want_start alone, so a
+          // Stop pressed on the same tick was dropped and the session started
+          // [source read, R13]. Cancelling is the safe direction.
+          if (want_start && want_stop) {
+            ESP_LOGW(TAG, "Start cancelled: Stop pressed on the same tick");
+          } else if (want_start || auto_start) {   // V0.10: or an armed start
+            if (st != ST_IDLE) {
+              ESP_LOGW(TAG, "Start ignored: state %s", ST_TXT[st]);
+            } else if (!id(ready_flag)) {
+              if (!valid)
+                ESP_LOGW(TAG, "Start refused: no valid INA228 reading");
+              else if (!(v > PL->v_start_min))   // V0.10: the select's profile
+                ESP_LOGW(TAG, "Start refused: VBUS %.3f V <= %.2f V (%s: pack absent, reversed, or below the gate)",
+                         v, PL->v_start_min, pname(PL));
+              else if (!(v < PL->v_start_max))
+                ESP_LOGW(TAG, "Start refused: VBUS %.3f V >= V_start_max %.3f V (%s: still above the gate)",
+                         v, PL->v_start_max, pname(PL));
+              else
+                ESP_LOGW(TAG, "Start refused: idle offset settling, %u of %u s of idle readings",
+                         (unsigned) (id(idle_n) / 2u), (unsigned) (IDLE_SETTLE_TICKS / 2u));
+            } else if (!id(ina).reset_energy_counters()) {
+              ESP_LOGE(TAG, "Start refused: CHARGE register reset failed (I2C write)");
+            } else {
+              id(on_edge_tick) = tk;                // FW-12 "before" = this tick's pair
+              id(on_vb) = v;
+              id(on_ib) = i;
+              id(on_pending) = true;
+              id(t_start_ms) = now;
+              id(t_at_v_ms) = 0u;
+              id(t_ol_ms) = 0u;
+              id(prev_v) = NAN;
+              id(prev_i) = NAN;
+              id(i_net_pub) = NAN;                  // V0.6
+              id(session_ah_live) = 0.0f;
+              id(session_ah_net_live) = 0.0f;       // V0.7
+              id(sess_ah_peak) = 0.0f;              // V0.4 (#2)
+              id(sess_open) = true;                 // V0.4 (#1): flushed ~1.5 s from now;
+              id(sync_due_tick) = tk + 3u;          //   a reset before then is not caught
+              id(blk_sum) = 0.0;                    // V0.5 (O18)
+              id(blk_n) = 0u;
+              id(blk_t_at_v) = 0u;
+              id(blk_tail_sum) = 0.0;
+              id(blk_tail_n) = 0u;
+              id(bms_ref_a) = INFINITY;
+              id(bms_ref_b) = INFINITY;
+              id(bms_low_n) = 0u;
+              id(bms_dead_n) = 0u;                  // V0.6
+              id(blk_q0) = 0;                       // V0.8: CHARGE was reset just above
+              id(blk_t0) = now;
+              id(pend_ok) = false;
+              id(prev_dead) = false;
+              id(bms_cuts) = 0u;
+              id(cut_v) = NAN;
+              id(cut_i) = NAN;
+              id(bms_cuts_ha).publish_state(0);
+              // V0.5: the record now belongs to this session. Cleared here and
+              // flushed with sess_open, so a cut before the first checkpoint
+              // reads unknown, never the previous session's figures.
+              id(rec_ah) = NAN;
+              id(rec_t_at_v_s) = NAN;
+              id(rec_elapsed_s) = NAN;
+              id(rec_bms_v) = NAN;
+              id(rec_bms_i) = NAN;
+              id(rec_cuts) = 0u;
+              id(rec_tail_floor) = NAN;
+              id(rec_tail_last) = NAN;
+              id(rec_q_settle_ah) = NAN;
+              id(rec_idle_off) = NAN;
+              id(rec_ah_net) = NAN;                 // V0.7
+              id(rec_q_settle_net_ah) = NAN;
+              id(rec_tail_floor_net) = NAN;         // V0.8
+              id(rec_tail_last_net) = NAN;
+              id(rec_end_epoch) = 0u;
+              id(rec_edge_on_vb) = NAN;
+              id(rec_edge_on_ib) = NAN;
+              id(rec_edge_on_va) = NAN;
+              id(rec_edge_on_ia) = NAN;
+              id(rec_edge_off_vb) = NAN;
+              id(rec_edge_off_ib) = NAN;
+              id(rec_edge_off_va) = NAN;
+              id(rec_edge_off_ia) = NAN;
+              id(rec_sessions)++;
+              id(sessions_ha).publish_state(id(rec_sessions));
+              id(rec_profile) = prof_l;             // V0.10: the session's profile, flushed with sess_open
+              PS = PL;
+              if (PS == &PROF[1]) {
+                id(rec_sessions_p2)++;
+                id(sessions_p2_ha).publish_state(id(rec_sessions_p2));
+              }
+              id(last_profile_txt).publish_state(pname(PS));
+              id(arm_on) = false;                   // V0.10: any Start ends an Arm
+              id(arm_qual) = false;
+              id(tail_sum) = 0.0;                   // FW-14
+              id(tail_n) = 0u;
+              id(tail_floor) = NAN;
+              id(tail_last) = NAN;
+              id(q_at_settle) = NAN;
+              id(q_at_settle_net) = NAN;            // V0.7
+              id(tailq_sum) = 0.0;                  // V0.8
+              id(tailq_s) = 0.0;
+              id(tail_floor_net) = NAN;
+              id(tail_last_net) = NAN;
+              id(idle_off_start) = id(idle_off);
+              id(sess_idle_off_ha).publish_state(id(idle_off_start));
+              id(tail_mean_ha).publish_state(NAN);
+              id(tail_floor_ha).publish_state(NAN);
+              id(q_settle_ha).publish_state(NAN);
+              id(q_settle_net_ha).publish_state(NAN);   // V0.7
+              id(tail_mean_net_ha).publish_state(NAN);  // V0.8
+              id(tail_floor_net_ha).publish_state(NAN);
+              id(blk_net_ha).publish_state(NAN);
+              id(charge_sw).turn_on();
+              st = ST_CHARGING;
+              id(cur_reason) = R_NONE;
+              just_started = true;
+              ESP_LOGI(TAG, "Session START%s: %s, VBUS %.4f V, I %.4f A, V_hold %.3f V, T_hold %u s, T_max %u s",
+                       auto_start ? " (armed)" : "", pname(PS), v, i, V_HOLD,
+                       (unsigned) (PS->t_hold_ms / 1000u), (unsigned) (PS->t_max_ms / 1000u));
+            }
+          }
+          if (want_stop && !want_start && st != ST_CHARGING && !stop_disarmed)   // V0.10: a disarm is not ignored
+            ESP_LOGW(TAG, "Stop ignored: no session running");
+
+          // ---- 7. CHARGING: hard stops (FW-4), BMS trip (FW-5), normal end (FW-6).
+          //         Hard stops come first, so a stop that coincides with a fault
+          //         keeps the fault's reason.
+          if (st == ST_CHARGING && !just_started && valid) {
+            const uint32_t elapsed = now - id(t_start_ms);
+            const float q = id(hw_charge_ah).state;   // same cycle as v, i
+            // V0.4 (#2): CHARGE only rises while charging (I >= 0 behind the
+            // ideal diode, design §5), so a fall below half its session peak is
+            // a cleared register: an INA228 reset the read-back (step 1) did not
+            // see, or a stray accumulator reset. The record keeps the last good value.
+            // R13, 2026-10-30: "only rises" ignored the INA228's own offset, -0.0986 mA
+            // [M, S5]. CHARGE integrates it, so a tail under about 0.1 mA makes the
+            // register FALL, and a small session on a nearly full pack can drop below
+            // half its peak: FAULT "INA228 reset" on a healthy chip. Found by the V0.5
+            // replay, never seen on the device. q_slack is what the offset can take
+            // off CHARGE by now, x 1.25: the idle 10 s blocks reach -0.118 mA [M,
+            // n=2880], 1.2 x the mean [D]. Limit: with slack about 1 mAh at 8 h [D], a
+            // cleared register goes unseen in a session that peaked under about 2 mAh;
+            // the read-back (step 1) still sees a chip reset.
+            const float q_slack = std::isnan(id(idle_off_start)) ? 0.0f :
+                                  1.25f * std::fabs(id(idle_off_start)) * (elapsed / 3600000.0f);
+            const bool q_fell = !std::isnan(q) && id(sess_ah_peak) > 0.0f &&
+                                q < 0.5f * id(sess_ah_peak) - q_slack;
+            if (!std::isnan(q) && !q_fell) {
+              id(session_ah_live) = q;
+              // V0.7: the one net definition. CHARGE integrates the INA228's own
+              // zero from Start, so take off the Start snapshot of the offset over
+              // the same span (A x h = Ah). NAN, never raw, with no snapshot.
+              id(session_ah_net_live) = std::isnan(id(idle_off_start)) ? NAN
+                  : q - id(idle_off_start) * (elapsed / 3600000.0f);
+              if (q > id(sess_ah_peak)) id(sess_ah_peak) = q;
+            }
+            if (i > I_OL) id(t_ol_ms) += dt;          // cumulative, rev 0.9
+            // ---- 7a. V0.5 (O18): the block (header: BMS OPEN). No voltage gate:
+            //          a gate at V_hold would blind it to every cut below V_hold.
+            //          V0.8: the block's mean is its CHARGE delta (header: BMS OPEN,
+            //          V0.8); the tick sum below is kept for the cut log only.
+            const float i_net = i - (std::isnan(id(idle_off_start)) ? 0.0f : id(idle_off_start));
+            id(i_net_pub) = i_net;                    // V0.6: Charge Current Net (step 11)
+            id(blk_sum) += (double) i_net;
+            id(blk_n)++;
+            if (v >= V_HOLD) {
+              id(blk_t_at_v) += dt;
+              id(blk_tail_sum) += (double) i;
+              id(blk_tail_n)++;
+            }
+            if (i_net >= BMS_I_PAIR) {                // V0.8: was 2.0f * BMS_I_OPEN, the same 0.14 mA
+              id(prev_v) = v;
+              id(prev_i) = i;
+            }
+            bool bms_trip = false, bms_open = false;
+            if (id(blk_n) >= BMS_BLOCK_TICKS) {
+              // V0.8: CHARGE over the block, less the Start offset. The block runs
+              // from the last boundary's read (Start's reset for the first) to this
+              // tick's read (step 1), timed by millis().
+              const double blk_s = (now - id(blk_t0)) / 1000.0;
+              const double blk_q = (double) (q_raw - id(blk_q0)) * CHARGE_LSB_C;   // C
+              const float off0 = std::isnan(id(idle_off_start)) ? 0.0f : id(idle_off_start);
+              const float bm = (float) (blk_q / blk_s) - off0;
+              const float bm_ticks = (float) (id(blk_sum) / (double) id(blk_n));   // V0.5-V0.7's mean
+              id(blk_net_ha).publish_state(std::isnan(id(idle_off_start)) ? NAN : bm);
+              const float ref = std::max(id(bms_ref_a), id(bms_ref_b));
+              const bool dead = (ref >= 2.0f * PS->bms_i_dead) && (bm < PS->bms_i_dead);   // V0.10: PS
+              if (dead) {                             // V0.8: was bm < BMS_I_OPEN && ref >= 2.0f * BMS_I_OPEN
+                // V0.6: a dead block is a low block under bms_i_dead; a low block
+                // at or above it restarts the count (header: BMS OPEN).
+                // V0.8: no low test. Dead is under bms_i_dead while armed (ref at or
+                // above twice it), and only a block that is not dead restarts the
+                // count. bms_low_n is no longer counted.
+                id(bms_dead_n)++;
+                bms_trip = (ref >= BMS_I_FROM);
+                if (bms_trip || id(bms_dead_n) == BMS_CUT_N) {   // V0.6: was bms_low_n. V0.9: was == 2u
+                  id(bms_cuts)++;
+                  id(cut_v) = id(prev_v);
+                  id(cut_i) = id(prev_i);
+                  id(bms_cuts_ha).publish_state(id(bms_cuts));
+                  ESP_LOGW(TAG, "BMS cut %u: block mean %.6f A (ticks %.6f A), last sample with current %.4f V, %.6f A",
+                           (unsigned) id(bms_cuts), bm, bm_ticks, id(cut_v), id(cut_i));
+                }
+                bms_open = (id(bms_dead_n) >= PS->bms_open_blocks);   // V0.6: was bms_low_n. V0.10: PS
+                id(pend_ok) = false;                  // V0.8: the block before a dead one earns nothing
+                id(prev_dead) = true;
+              } else {
+                id(bms_ref_b) = std::isinf(id(bms_ref_a)) ? bm : id(bms_ref_a);
+                id(bms_ref_a) = bm;
+                id(bms_dead_n) = 0u;                  // V0.6
+                // V0.8: the PENDING block, the one before this, is credited now that
+                // this one is known not dead; this one waits for the next. So time at
+                // voltage and the tail run one block behind V0.7, and q_at_settle is
+                // read up to one block after settle (report-only).
+                if (id(pend_ok)) {
+                  id(t_at_v_ms) += id(pend_t_at_v);
+                  // ---- FW-14 tail floor: OBSERVATION ONLY. It sits before the
+                  //      decisions only so a session ending on this tick records
+                  //      this block's samples; no decision below reads tail_*.
+                  //      V0.8: the pending block's samples; this block's wait.
+                  if (id(pend_tail_n) > 0u && id(t_at_v_ms) >= TAIL_SETTLE_MS) {
+                    if (std::isnan(id(q_at_settle))) id(q_at_settle_net) = id(session_ah_net_live);   // V0.7: first
+                    if (std::isnan(id(q_at_settle))) id(q_at_settle) = id(session_ah_live);
+                    id(tail_sum) += id(pend_tail_sum);
+                    id(tail_n) += id(pend_tail_n);
+                    id(tailq_sum) += id(pend_q);          // V0.8: whole at-voltage blocks only
+                    id(tailq_s) += id(pend_s);
+                    if (id(tail_n) >= TAIL_WINDOW_TICKS) {
+                      const float m = (float) (id(tail_sum) / (double) id(tail_n));
+                      id(tail_last) = m;
+                      if (std::isnan(id(tail_floor)) || m < id(tail_floor)) id(tail_floor) = m;
+                      // V0.8: the same window, net. NaN with no offset or no whole block.
+                      const float mq = (std::isnan(id(idle_off_start)) || id(tailq_s) <= 0.0) ? NAN
+                          : (float) (id(tailq_sum) / id(tailq_s)) - id(idle_off_start);
+                      id(tail_last_net) = mq;
+                      if (!std::isnan(mq) && (std::isnan(id(tail_floor_net)) || mq < id(tail_floor_net)))
+                        id(tail_floor_net) = mq;
+                      id(tail_sum) = 0.0;
+                      id(tail_n) = 0u;
+                      id(tailq_sum) = 0.0;
+                      id(tailq_s) = 0.0;
+                      id(tail_mean_ha).publish_state(m);
+                      id(tail_floor_ha).publish_state(id(tail_floor));
+                      id(tail_mean_net_ha).publish_state(mq);
+                      id(tail_floor_net_ha).publish_state(id(tail_floor_net));
+                      ESP_LOGI(TAG, "Tail window mean %.5f A, floor %.5f A", m, id(tail_floor));
+                      ESP_LOGI(TAG, "  net (V0.8): window mean %.5f A, floor %.5f A", mq, id(tail_floor_net));
+                    }
+                  }
+                }
+                id(pend_t_at_v) = id(blk_t_at_v);     // V0.8: this block is now the pending one
+                id(pend_tail_sum) = id(blk_tail_sum);
+                id(pend_tail_n) = id(blk_tail_n);
+                const bool whole = (id(blk_tail_n) == id(blk_n));   // every tick at voltage
+                id(pend_q) = whole ? blk_q : 0.0;
+                id(pend_s) = whole ? blk_s : 0.0;
+                id(pend_ok) = !id(prev_dead);         // not the block after a dead one
+                id(prev_dead) = false;
+              }
+              id(blk_q0) = q_raw;                     // V0.8: the next block's origin
+              id(blk_t0) = now;
+              id(blk_sum) = 0.0;
+              id(blk_n) = 0u;
+              id(blk_t_at_v) = 0u;
+              id(blk_tail_sum) = 0.0;
+              id(blk_tail_n) = 0u;
+            }
+            if (v > V_CEIL) end_session(R_OVERVOLTAGE);         // raw VBUS: no calibration in it
+            else if (q_fell) end_session(R_INA_RESET);          // V0.4: i below may be mis-scaled
+            else if (i > I_MAX) end_session(R_OVERCURRENT);
+            else if (id(t_ol_ms) > T_OL_MS) end_session(R_OVERLOAD);
+            else if (elapsed > PS->t_max_ms) end_session(R_TMAX);
+            // V0.10: P2's FW-5 is an open-path detector (§4.4): five BMSs in
+            // parallel, so a dead block is the fuse, a lug or a connector.
+            else if (bms_trip) end_session(PS == &PROF[1] ? R_PATH_OPEN : R_BMS_TRIP);
+            else if (bms_open) end_session(PS == &PROF[1] ? R_PATH_OPEN : R_BMS_OPEN);
+            else {
+              // R13, 2026-10-30: V0.1-V0.4 added dt here on every tick with
+              // v >= V_HOLD, "current logged, never acted on (FW-6)". O21's 28 s
+              // with the BMS open counted as hold time. Step 7a credits it now.
+              if (id(t_at_v_ms) >= PS->t_hold_ms) end_session(R_DONE);   // V0.10: PS
+              else if (want_stop) end_session(R_STOP_USER);
+            }
+            // ---- 7b. V0.5 (FW-9): checkpoint, so a cut session keeps its figures
+            if (st == ST_CHARGING && ((tk - id(on_edge_tick)) % CKPT_TICKS) == 0u) {
+              fill_record();
+              id(sync_due_tick) = tk + 3u;          // >= 1 s: globals store first
+            }
+          }
+
+          // ---- 8. FW-12 after-edge pairs, two ticks after each edge. An edge in
+          //         the other direction on an EARLIER tick voids the "after" pair:
+          //         this tick's pair was read after it. One on THIS tick does not:
+          //         the pair was consumed before step 7 moved the switch.
+          if (id(on_pending) && tk >= id(on_edge_tick) + 2u) {
+            const bool ok = valid && !(id(off_edge_tick) > id(on_edge_tick) && id(off_edge_tick) < tk);
+            id(edge_on_vb).publish_state(id(on_vb));
+            id(edge_on_ib).publish_state(id(on_ib));
+            id(edge_on_va).publish_state(ok ? v : NAN);
+            id(edge_on_ia).publish_state(ok ? i : NAN);
+            id(rec_edge_on_vb) = id(on_vb);         // V0.5: flash by the 60 s auto-sync
+            id(rec_edge_on_ib) = id(on_ib);         //   or the first checkpoint
+            id(rec_edge_on_va) = ok ? v : NAN;
+            id(rec_edge_on_ia) = ok ? i : NAN;
+            id(on_pending) = false;
+          }
+          if (id(off_pending) && tk >= id(off_edge_tick) + 2u) {
+            const bool ok = valid && !(id(on_edge_tick) > id(off_edge_tick) && id(on_edge_tick) < tk);
+            id(edge_off_vb).publish_state(id(off_vb));
+            id(edge_off_ib).publish_state(id(off_ib));
+            id(edge_off_va).publish_state(ok ? v : NAN);
+            id(edge_off_ia).publish_state(ok ? i : NAN);
+            id(rec_edge_off_vb) = id(off_vb);       // V0.5
+            id(rec_edge_off_ib) = id(off_ib);
+            id(rec_edge_off_va) = ok ? v : NAN;
+            id(rec_edge_off_ia) = ok ? i : NAN;
+            id(sync_due_tick) = tk + 3u;            // one flush, with the record: end + 5 ticks
+            id(off_pending) = false;
+          }
+
+          // ---- 9. flush the session record to flash (see globals)
+          if (id(sync_due_tick) != 0u && tk >= id(sync_due_tick)) {
+            id(sync_due_tick) = 0u;
+            const uint32_t fl0 = millis();          // V0.5: this stalls the tick
+            const bool fl_ok = global_preferences->sync();
+            const uint32_t fl_ms = millis() - fl0;
+            id(flush_ms_ha).publish_state(fl_ms);
+            if (fl_ok)
+              ESP_LOGI(TAG, "Session record flushed to flash (%u ms)", (unsigned) fl_ms);
+            else
+              ESP_LOGW(TAG, "Session record flush FAILED (%u ms)", (unsigned) fl_ms);
+          }
+
+          // ---- 10. LED mode (FW-11), in precedence order
+          int mode;
+          if (st == ST_FAULT) mode = LED_FAULT;
+          else if (st == ST_DONE) mode = LED_DONE;
+          else if (st == ST_CHARGING) {
+            const uint32_t rem = (id(t_at_v_ms) >= PS->t_hold_ms) ? 0u : (PS->t_hold_ms - id(t_at_v_ms));
+            mode = (rem <= FINAL_LEAD_MS) ? LED_FINAL : LED_CHARGING;
+          } else {
+            mode = id(arm_on) ? LED_ARMED : id(ready_flag) ? LED_READY : LED_WAITING;   // V0.10: Armed
+          }
+          if (mode != id(led_mode)) {
+            id(led_mode) = mode;
+            id(led_t0) = now;
+          }
+          id(chg_state) = st;
+
+          // ---- 11. publish (changes now; telemetry at 1 Hz)
+          static int pub_st = -1, pub_reason = -1, pub_led = -1, pub_ready = -1, pub_sw = -1;
+          if (st != pub_st) { id(state_txt).publish_state(ST_TXT[st]); pub_st = st; }
+          if (id(cur_reason) != pub_reason) {
+            id(reason_txt).publish_state(rtxt(id(cur_reason)));
+            pub_reason = id(cur_reason);
+          }
+          if (mode != pub_led) { id(led_txt).publish_state(LED_TXT[mode]); pub_led = mode; }
+          if ((int) id(ready_flag) != pub_ready) {
+            id(start_ok_bin).publish_state(id(ready_flag));
+            pub_ready = id(ready_flag);
+          }
+          if ((int) id(charge_sw).state != pub_sw) {
+            id(sw_bin).publish_state(id(charge_sw).state);
+            pub_sw = id(charge_sw).state;
+          }
+          {                                         // V0.10: Arm Status, on change
+            static int pub_arm = -1;
+            static const char *const ARM_TXT[] = {
+              "Not armed", "Armed: waiting for the bank charger's CV", "Armed: CV seen, waiting for the stop edge"};
+            const int a = id(arm_on) ? (id(arm_qual) ? 2 : 1) : 0;
+            if (a != pub_arm) { id(arm_txt).publish_state(ARM_TXT[a]); pub_arm = a; }
+          }
+          if (tk == 1u) {   // the restored record, once per boot
+            id(last_reason_txt).publish_state(rtxt(id(rec_reason)));
+            id(last_profile_txt).publish_state(pname(PS));   // V0.10
+            id(sessions_p2_ha).publish_state(id(rec_sessions_p2));
+            id(last_ah).publish_state(id(rec_ah));
+            id(last_t_at_v).publish_state(id(rec_t_at_v_s));
+            id(last_elapsed).publish_state(id(rec_elapsed_s));
+            id(bms_pre_v).publish_state(id(rec_bms_v));
+            id(bms_pre_i).publish_state(id(rec_bms_i));
+            id(last_tail_floor).publish_state(id(rec_tail_floor));
+            id(last_tail_last).publish_state(id(rec_tail_last));
+            id(last_tail_floor_net).publish_state(id(rec_tail_floor_net));   // V0.8
+            id(last_tail_last_net).publish_state(id(rec_tail_last_net));
+            id(last_q_settle).publish_state(id(rec_q_settle_ah));
+            id(last_idle_off).publish_state(id(rec_idle_off));
+            // V0.5: the Session card and the edge pairs, which HA otherwise shows
+            // unknown after an unplug [M, 2026-10-29 07:44:18]. No flash write.
+            const float rem_s = (PS->t_hold_ms / 1000.0f) - id(rec_t_at_v_s);   // V0.10: PS
+            id(last_cuts).publish_state(id(rec_cuts));
+            publish_end_time();
+            id(sessions_ha).publish_state(id(rec_sessions));
+            id(bms_cuts_ha).publish_state(id(rec_cuts));
+            id(session_ah).publish_state(id(rec_ah));
+            id(session_ah_net_ha).publish_state(id(rec_ah_net));   // V0.7
+            id(t_at_v_ha).publish_state(id(rec_t_at_v_s));
+            id(t_remain_ha).publish_state(std::isnan(rem_s) ? NAN : (rem_s < 0.0f ? 0.0f : rem_s));
+            id(t_elapsed_ha).publish_state(id(rec_elapsed_s));
+            id(q_settle_ha).publish_state(id(rec_q_settle_ah));
+            id(q_settle_net_ha).publish_state(id(rec_q_settle_net_ah));   // V0.7
+            id(tail_mean_ha).publish_state(id(rec_tail_last));
+            id(tail_floor_ha).publish_state(id(rec_tail_floor));
+            id(tail_mean_net_ha).publish_state(id(rec_tail_last_net));   // V0.8
+            id(tail_floor_net_ha).publish_state(id(rec_tail_floor_net));
+            id(sess_idle_off_ha).publish_state(id(rec_idle_off));
+            id(edge_on_vb).publish_state(id(rec_edge_on_vb));
+            id(edge_on_ib).publish_state(id(rec_edge_on_ib));
+            id(edge_on_va).publish_state(id(rec_edge_on_va));
+            id(edge_on_ia).publish_state(id(rec_edge_on_ia));
+            id(edge_off_vb).publish_state(id(rec_edge_off_vb));
+            id(edge_off_ib).publish_state(id(rec_edge_off_ib));
+            id(edge_off_va).publish_state(id(rec_edge_off_va));
+            id(edge_off_ia).publish_state(id(rec_edge_off_ia));
+          }
+          if ((tk & 1u) == 0u) {
+            id(vbus_ha).publish_state(valid ? v : NAN);
+            id(ibat_ha).publish_state(valid ? i : NAN);
+            // V0.6: Charge Current Net. FW-5's i_net while charging (one definition,
+            // step 7a); I less the live EWMA otherwise; NaN until settled (step 5b)
+            const float i_net_now = !valid ? NAN
+                : (st == ST_CHARGING) ? id(i_net_pub)
+                : (id(idle_n) >= IDLE_SETTLE_TICKS) ? i - id(idle_off) : NAN;
+            id(ibat_net_ha).publish_state(i_net_now);   // V0.7: named, for Charge Power Net
+            id(pbat_ha).publish_state(valid ? v * i : NAN);
+            id(pbat_net_ha).publish_state(v * i_net_now);   // V0.7: NaN whenever i_net_now is
+            id(die_t_ha).publish_state(valid ? id(die_t_raw).state : NAN);
+            if (st == ST_CHARGING) {
+              id(session_ah).publish_state(id(session_ah_live));
+              id(session_ah_net_ha).publish_state(id(session_ah_net_live));   // V0.7
+              id(t_at_v_ha).publish_state(id(t_at_v_ms) / 1000.0f);
+              const uint32_t rem = (id(t_at_v_ms) >= PS->t_hold_ms) ? 0u : (PS->t_hold_ms - id(t_at_v_ms));
+              id(t_remain_ha).publish_state(rem / 1000.0f);
+              id(t_elapsed_ha).publish_state((now - id(t_start_ms)) / 1000.0f);
+              if (!std::isnan(id(q_at_settle)))
+                id(q_settle_ha).publish_state(id(session_ah_live) - id(q_at_settle));
+              if (!std::isnan(id(q_at_settle_net)))   // V0.7
+                id(q_settle_net_ha).publish_state(id(session_ah_net_live) - id(q_at_settle_net));
+            } else if ((tk % 20u) == 0u) {           // V0.6: DONE, FAULT too (was ST_IDLE)
+              id(idle_off_ha).publish_state(id(idle_off));
+            }
+          }
+          if (st != st_at_entry)
+            ESP_LOGI(TAG, "State %s -> %s", ST_TXT[st_at_entry], ST_TXT[st]);
+
+          // ---- 12. arm the next INA228 cycle; the next tick consumes it
+          id(cyc_primed) = true;
+          id(ina).update();
+
+  # =========================================================================
+  # LED RENDERER (FW-11). Displays led_mode; phase from millis(), so a late
+  # pass never stretches a pattern. Tick watchdog: if the control tick has not
+  # run for > 2 s WHILE this renderer has kept running, open the switch and
+  # show Fault (the tick then ends the session as FAULT "internal" through its
+  # invariant, step 3, if it ever runs again). A stall of the whole loop stops
+  # both intervals and is not this case: when the loop resumes, the renderer's
+  # own gap is long too, so it does not trip [I: the scheduler runs both
+  # overdue intervals before the renderer's next pass; falsifier: FAULT
+  # "internal" in T4's silent run]. A hung loop is L3's (§8).
+  # =========================================================================
+  - interval: 25ms
+    then:
+      - lambda: |-
+          static int last_on = -1;
+          static uint32_t last_render = 0;
+          const uint32_t now = millis();
+          const bool renderer_alive = (last_render != 0u) && (now - last_render) < 500u;
+          last_render = now;
+          int mode = id(led_mode);
+          if (renderer_alive && id(last_tick_ms) != 0u && (now - id(last_tick_ms)) > 2000u) {
+            if (id(charge_sw).state) {
+              id(charge_sw).turn_off();
+              ESP_LOGE("charger", "Control tick stalled > 2 s: switch OFF");
+            }
+            mode = 5;   // Fault pattern
+          }
+          const uint32_t ph = now - id(led_t0);
+          bool on;
+          switch (mode) {
+            case 0: on = (ph % 3000u) >= 100u; break;                       // Waiting (V0.5: inverted)
+            case 1: on = (ph % 3000u) < 1000u; break;                       // Ready to charge
+            case 2: on = true; break;                                       // Charging (V0.8: steady; was (ph % 1000u) < 500u)
+            case 3: { const uint32_t p = ph % 1000u;                        // Final minute
+                      on = (p < 150u) || (p >= 300u && p < 450u); break; }
+            case 4: { const uint32_t p = ph % 3000u;                        // Done (V0.5: inverted)
+                      on = !((p < 100u) || (p >= 300u && p < 400u)); break; }
+            case 5: on = (ph % 250u) < 125u; break;                         // Fault, 4 Hz
+            case 6: on = (ph % 1000u) >= 100u; break;                       // Armed (V0.10), 1 Hz wink
+            default: on = false; break;
+          }
+          if ((int) on != last_on) {
+            last_on = on;
+            if (on) id(status_led).turn_on();
+            else id(status_led).turn_off();
+          }
+
+  # =========================================================================
+  # IDLE-only recovery reboot (FW-8): reboot_timeout is 0s on api and wifi,
+  # and ESPHome notes a full reboot is sometimes needed to recover Wi-Fi.
+  # Never in CHARGING, and never with a latch showing (DONE / FAULT).
+  # V0.10: nor while armed (an Arm lapses at t_arm_s, then this may run).
+  # =========================================================================
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            api.connected:
+          then:
+            - lambda: 'id(last_api_ms) = millis();'
+      - lambda: |-
+          if (id(chg_state) == 0 && !id(arm_on) && (millis() - id(last_api_ms)) > 15u * 60u * 1000u) {
+            ESP_LOGW("charger", "No API client for 15 min while IDLE: rebooting to recover Wi-Fi");
+            App.safe_reboot();
+          }
