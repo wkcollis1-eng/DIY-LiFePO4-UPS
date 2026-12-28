@@ -1,5 +1,5 @@
 # ============================================================================
-# UPS Monitor REV 4 BOARD — firmware V4.4 (2026-11-28) — NOT YET BENCH-TESTED
+# UPS Monitor REV 4 BOARD — firmware V4.5 (2026-12-28) — NOT YET BENCH-TESTED
 # ============================================================================
 # Derived from UPS-Monitor/ups-monitor.yaml V1.20 (the deployed Rev 1 firmware,
 # which is unchanged). Requirements: UPS-Monitor-Rev4/ups-monitor-rev4-design.md
@@ -72,6 +72,20 @@
 #   [F11] Every value inherited from the previous pack is listed with a TODO and
 #         the measurement that replaces it. No substitution value from V4.0 was
 #         changed. F01, F02 and F03 change behaviour; the rest add or annotate.
+#
+# What V4.5 changes against V4.4 (2026-12-28; search "REV 4.5" for every site).
+# No pin, substitution value, interval, threshold or shed logic changed.
+#   [Q1] api reboot_timeout 30min -> 0s. This UPS feeds only the XB7, and the
+#        Home Assistant PC has its own UPS, so HA can be down for hours while the
+#        modem runs. A reboot every 30 min moved the outage start each time, so
+#        Last Outage Duration read short. The Wi-Fi reboot_timeout (15min) stays.
+#        Given up: with HA down, Wi-Fi up and the INA260 frozen, nothing reboots
+#        this board. With HA connected nothing did before either: alert on
+#        "INA260 Data Fresh".
+#   [Q2] Its own API key, api_key_ups_monitor_rev4. It shared the deployed UPS
+#        monitor's key. OTA inherits the new key.
+#   [Q3] The fallback AP password is fallback_ap_password, not ap_password.
+#   Add both to secrets.yaml before building. Make each one new, not a copy.
 #
 # What V4.4 changes against V4.3 (Rev 4.1-MODEM board, 2026-11-28; search
 # "REV 4.4" for every site). V4.4 targets the Rev 4.1-MODEM board. The Rev 4
@@ -770,7 +784,7 @@ esphome:
   comment: ${device_description}
   project:
     name: "wkcollis1.ups-monitor-rev4"
-    version: "4.4"   # REV 4.4 [P3]: V4.3 left this at "4.2"
+    version: "4.5"   # REV 4.5 (REV 4.4 [P3]: V4.3 left this at "4.2")
   on_boot:
     # ── Priority 900: REV 4 — GPIO5 / MODEM_OFF, decided on the wake cause ──
     # Runs before everything else in this file, including the NVS globals
@@ -846,8 +860,8 @@ esphome:
                      wc == ESP_SLEEP_WAKEUP_TIMER ? "timer-wake" : "cold/reset");
 
     # ── Priority -100: reboot-during-outage recovery (V1.6) ───────────────
-    # If the device reboots while already on battery (brown-out, or the 30-min
-    # api reboot_timeout firing during the pre-trip on-battery window), the
+    # If the device reboots while already on battery (brown-out, or the 15-min
+    # Wi-Fi reboot_timeout; REV 4.5 [Q1] turned the api one off), the
     # on_battery on_press transition never fires, so the per-outage counters are
     # not re-anchored. This check re-establishes outage tracking after a reboot.
     #
@@ -1295,7 +1309,7 @@ esphome:
       then:
         - logger.log:
             level: INFO
-            format: "UPS Monitor Rev 4 V4.4 boot complete -- INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO2, modem 12V sense on GPIO10, PSU sense on GPIO4, modem shed on GPIO5 (hold through survival sleep), timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
+            format: "UPS Monitor Rev 4 V4.5 boot complete -- INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO2, modem 12V sense on GPIO10, PSU sense on GPIO4, modem shed on GPIO5 (hold through survival sleep), timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
 
 esp32:
   # REV 4.2 [O2]: variant, not board (ESPHome esp32 docs: board "is no longer
@@ -1311,10 +1325,10 @@ logger:
 
 api:
   encryption:
-    key: !secret api_key_ups_monitor
-  reboot_timeout: 30min      # 30 min: gives BP-65 LVD time to act before reboot
-                             # races post-HA-shutdown. 15 min was too short at
-                             # −58 mV/min cliff rate (would reboot ~11.33V, below LVD).
+    key: !secret api_key_ups_monitor_rev4   # REV 4.5 [Q2]: this board's own key
+  reboot_timeout: 0s         # REV 4.5 [Q1]: never reboot because HA is away. HA has
+                             # its own UPS and can be down while the modem runs. It
+                             # was 30min, sized for the old BP-65 / HA-host system.
 
 ota:
   # REV 4.2 [O1]: authenticated and encrypted with the api key above (a bare
@@ -1372,7 +1386,7 @@ wifi:
         }
   ap:
     ssid: "${friendly_name} Fallback"
-    password: !secret ap_password
+    password: !secret fallback_ap_password   # REV 4.5 [Q3]
 
 captive_portal:
 
@@ -3574,6 +3588,8 @@ binary_sensor:
   #   unseen (on_battery never fires at a frozen 13.3 V -> no graceful HA Green
   #   shutdown; pack protection still bounded by the trip -> API-loss -> 30-min
   #   reboot -> watchdog ride-out chain). Alert on Data Fresh OFF in HA.
+  #   REV 4.5 [Q1]: the api reboot is off. When the modem dies the Wi-Fi goes too,
+  #   so the 15-min Wi-Fi reboot now starts that ride-out chain.
   #
   #   15 s threshold = three missed 5 s throttle windows at the 1 Hz raw rate.
   #   millis() unsigned subtraction is rollover-safe (wrap at ~49.7 days).
