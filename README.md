@@ -320,7 +320,7 @@ The 13.3 V float never takes the cells to balancing voltage. The plan is to take
 
 ## Related Projects
 
-- [LiFePO₄ Battery Bank Study](https://github.com/wkcollis1-eng/Lifepo4-Battery-Banks): 500 Ah DIY battery bank with 130+ days of monitoring
+- [LiFePO₄ Battery Bank Study](https://github.com/wkcollis1-eng/Lifepo4-Battery-Banks): 500 Ah DIY battery bank with 301 days of monitoring
 - [Home Assistant Config](https://github.com/wkcollis1-eng/home-assistant-config): the live Home Assistant configuration, including this UPS's `ups_*_v3` automations
 
 ---
