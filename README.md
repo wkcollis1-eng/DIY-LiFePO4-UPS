@@ -46,7 +46,7 @@ Figures in this README carry the repository's provenance tags: **[M]** measured,
 | Area | State |
 | :--- | :--- |
 | Service | In service. Carries the XB7, and since 2026-08-29 the N100DC host |
-| Plan | Split into two UPS systems (owner, 2026-12-02): a 12 V system for the XB7, monitored by a Rev 4 board, and a system with an 18 V output for the ASRock N100DC host, on the UPS for HA with Boost Rev 1 board. After the split, a Rev 3 board with a new XIAO ESP32-C3 and INA260 monitors the XB7's lead in the 12 V system (owner, 2026-12-06; [design note](UPS-Monitor-Rev3/rev3-modem-monitor-design.md)). The rest of this table describes the one UPS in service, which carries both |
+| Plan | Split into two UPS systems (owner, 2026-12-02): a 12 V system for the XB7, monitored by a Rev 4 board, and a system with an 18 V output for the ASRock N100DC host, on the UPS for HA with Boost Rev 1 board. Each system also gets a small [Modem / HA PC Monitor](Modem-HA-PC-Monitor/) board that meters the lead to its device (owner, 2026-12-08). The rest of this table describes the one UPS in service, which carries both |
 | Protection ladder | Run end-to-end to the hardware LVD for the first time on 2026-09-15, including survival sleep; recovered with no intervention [M] |
 | Capacity | **Well below its May 2026 value, by more than the test conditions can explain; cause not yet identified** (below) |
 | Unattended recovery | Guaranteed only for outages that reach LVD, until the boost EN shed is fitted (below) |
@@ -149,10 +149,11 @@ The monitor in service is **UPS-Monitor Rev 3**. It replaced THT Rev 1 between 2
 
 | Board | Folder | Status |
 | :--- | :--- | :--- |
-| UPS-Monitor Rev 3 | [`UPS-Monitor-Rev3/`](UPS-Monitor-Rev3/) | In service, running firmware V1.20. After the split, a Rev 3 board with a new XIAO and INA260 monitors the XB7's lead in the 12 V system (owner, 2026-12-06; [design note](UPS-Monitor-Rev3/rev3-modem-monitor-design.md)) |
+| UPS-Monitor Rev 3 | [`UPS-Monitor-Rev3/`](UPS-Monitor-Rev3/) | In service, running firmware V1.20. The plan to reuse a Rev 3 board on the XB7's lead ([design note](UPS-Monitor-Rev3/rev3-modem-monitor-design.md)) was replaced on 2026-12-08 by the Modem / HA PC Monitor board |
 | UPS-Monitor-THT Rev 1 | [`UPS-Monitor-THT-Rev1/`](UPS-Monitor-THT-Rev1/) | The previous board, in service until 2026-10-31 |
 | UPS for HA with Boost Rev 1 | [`UPS-Monitor-Boost-Rev1/`](UPS-Monitor-Boost-Rev1/) | Monitor and boost on one board. Not fabricated; firmware V2.1 not flashed [S, `ups-monitor-boost.yaml` header]. For the 18 V UPS that will serve the HA host (owner, 2026-12-02) |
 | UPS Monitor Rev 4 / 4.1-MODEM | [`UPS-Monitor-Rev4/`](UPS-Monitor-Rev4/) | 4.1-MODEM is the board to order; no Rev 4 firmware has been flashed [S, Rev 4 design document status, 2026-12-01]. For the 12 V UPS that will serve the XB7 (owner, 2026-12-02) |
+| Modem / HA PC Monitor | [`Modem-HA-PC-Monitor/`](Modem-HA-PC-Monitor/) | Meters the lead to one device: one board for the XB7, one for the HA host (owner, 2026-12-08). Firmware V0.1 compiles; not flashed |
 
 Rev 3 uses THT Rev 1's parts: a XIAO ESP32-C3, the Adafruit INA260 breakout in socket U2, a DS18B20 on TB2, and a Pololu D24V7F3 regulator fed from TB1 through fuse holder F1, which holds a 2 A fuse (owner, 2026-12-02; the board files name only the holder, a Würth 696108003002). I²C is on GPIO6/GPIO7 and 1-Wire on GPIO10, as before. It differs from THT Rev 1 in three ways [M, board files]:
 - ALERT reaches XIAO D1 = GPIO3, the pin V1.20 reads. On THT Rev 1 it reached D3 = GPIO5 (see the note below).
@@ -274,6 +275,7 @@ The 13.3 V float never takes the cells to balancing voltage. The plan is to take
 | [boost-subsystem-design.md](UPS-Monitor-Boost-Rev1/boost-subsystem-design.md) | BOOST-DS-r1: 18 V boost design, failure analysis, rules DR-1 and OP-1–OP-4, scope gate |
 | [UPS-Monitor-Rev3/ups-monitor.yaml](UPS-Monitor-Rev3/ups-monitor.yaml) | Monitor firmware V1.20 (header holds the pin map and full changelog) |
 | [UPS-Monitor-Rev3/UPS_SurvivalSleep_Design_Summary_v12.md](UPS-Monitor-Rev3/UPS_SurvivalSleep_Design_Summary_v12.md) | Survival-sleep engineering basis (tracks firmware through V1.14) |
+| [Modem-HA-PC-Monitor/README.md](Modem-HA-PC-Monitor/README.md) | Modem / HA PC Monitor: board, wiring, firmware V0.1 and commissioning |
 | [HA Automation/README_HA_UPS_Integration.md](HA%20Automation/README_HA_UPS_Integration.md) | Home Assistant side: the entities, the five `ups_*_v3` automations and their guards, and what the test record shows about them |
 | [Top-Off-Charger/top-off-charger-design.md](Top-Off-Charger/top-off-charger-design.md) | Top-off charger design, rev 0.13 (built; commissioning) |
 | [CHANGELOG.md](CHANGELOG.md) | Repository changelog |

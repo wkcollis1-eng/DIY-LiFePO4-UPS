@@ -1,0 +1,27 @@
+# Modem monitor: the XB7's 12 V lead, on the 12 V UPS (UPS-Monitor Rev 4.1-MODEM).
+# Everything is in lead-monitor-common.yaml; this file is what differs.
+# Add to secrets.yaml first: api_key_modem_monitor (its own key, never a copy).
+#
+# When the UPS sheds the modem, the Wi-Fi goes with it: this board drops off HA and
+# comes back with the modem.
+
+substitutions:
+  device_name: modem-monitor
+  friendly_name: Modem Monitor
+  device_comment: "XB7 modem lead: volts, amps, watts, kWh and supply dips"
+
+  # 12 V +/-10 %. Comcast publishes no input range for the XB7; this is the design
+  # window the UPS uses, not a maker's limit [I: Rev 4 design, section 1.4].
+  supply_min_v: "10.8"
+  supply_max_v: "13.2"
+
+  # The XB7 draws 1.02 to 1.20 A typical at 12 V [D: Rev 4 design, section 1.4].
+  # Half of that is a starting point: check it at commissioning.
+  load_on_a: "0.50"
+
+packages:
+  common: !include lead-monitor-common.yaml
+
+api:
+  encryption:
+    key: !secret api_key_modem_monitor

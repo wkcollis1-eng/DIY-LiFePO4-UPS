@@ -1,5 +1,9 @@
 # UPS-Monitor Rev 3 re-purposed as the XB7 modem monitor
 
+**Superseded (owner, 2026-12-08):** a small purpose-built board meters the XB7's lead instead, and a second
+one meters the HA host's. See [Modem / HA PC Monitor](../Modem-HA-PC-Monitor/README.md). This note is kept
+for its reasoning; its pin numbers and fuse value are for Rev 3 only.
+
 **Status (2026-12-06):** design note. Nothing below is built, wired or flashed.
 **Decision (owner, 2026-12-06):** in the 12 V UPS that will serve the XB7, the Rev 4 board monitors the
 battery, and a Rev 3 board monitors the modem. This replaces the 2026-12-02 plan to retire Rev 3 after

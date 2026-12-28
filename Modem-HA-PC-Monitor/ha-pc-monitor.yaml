@@ -1,0 +1,29 @@
+# HA PC monitor: the ASRock N100DC-ITX's 18 V lead, on the UPS with the Pololu boost
+# (UPS for HA with Boost Rev 1).
+# Everything is in lead-monitor-common.yaml; this file is what differs.
+# Add to secrets.yaml first: api_key_ha_pc_monitor (its own key, never a copy).
+#
+# The PC this board meters is the one that runs Home Assistant. While the PC is
+# down nothing is recorded; Energy, Lowest Voltage and Supply Dips carry on here
+# and are there to read when it returns, if this board kept its own supply.
+
+substitutions:
+  device_name: ha-pc-monitor
+  friendly_name: HA PC Monitor
+  device_comment: "Home Assistant PC lead: volts, amps, watts, kWh and supply dips"
+
+  # ASRock N100DC-ITX input: 19 V +/-10 % [S: ASRock manual, via the boost design
+  # spec, requirement R1]. The rail is set to about 18 V, 0.9 V above the low limit.
+  supply_min_v: "17.1"
+  supply_max_v: "20.9"
+
+  # The PC draws 0.44 A mean at 18 V [M: boost design spec, R2]. Its draw when shut
+  # down has not been measured, so 0.20 A is a placeholder: check at commissioning.
+  load_on_a: "0.20"
+
+packages:
+  common: !include lead-monitor-common.yaml
+
+api:
+  encryption:
+    key: !secret api_key_ha_pc_monitor

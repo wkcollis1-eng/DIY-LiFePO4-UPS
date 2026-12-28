@@ -1,0 +1,422 @@
+# =============================================================================
+# Lead monitor - shared firmware for the Modem / HA PC Monitor board (Dec 2026)
+# -----------------------------------------------------------------------------
+# One small board per UPS. It meters the lead that feeds ONE device:
+#   modem-monitor.yaml   the XB7 modem's 12 V lead
+#   ha-pc-monitor.yaml   the Home Assistant PC's 18 V lead
+# Build one of those two files. This one is their package, not a device.
+#
+# STATUS: V0.1. Compiled, and its logic tested on a PC. NOT flashed, NOT bench-tested.
+#
+# WHAT IT DOES: volts, amps, watts and kWh of the device; whether the device is
+# drawing its running current; and every dip of its supply below the device's
+# limit, including dips far shorter than the 1 s read.
+# WHAT IT NEVER DOES: control anything, or decide anything about an outage.
+# There is no on-battery, shed, sleep or shutdown logic here, and no shutdown
+# automation may read these entities. The UPS monitor board owns all of that.
+#
+# UNATTENDED MOMENT: a long outage with nobody home. The Home Assistant PC may be
+# off, and the modem (so the Wi-Fi) may be off. The board must keep metering, must
+# not reboot because HA is gone, must rejoin by itself, and must then still be
+# able to say what the supply did while nothing was recording.
+#
+# HARDWARE (from the .kicad_pcb, 2026-12-08 save)
+#   GPIO6 (D4) SDA, GPIO7 (D5) SCL  -> Adafruit INA260 socket U2, address 0x40
+#   GPIO3 (D1) ALERT, R1 10k pull-up -> not read: the alert latch is read over I2C
+#   GPIO2 (D0) R2 4.7k pull-up only -> no connector on this board, nothing to read
+#   TB1 pin 1 = GND, pin 2 = + (the REVERSE of UPS-Monitor Rev 3)
+#   The metered lead goes through the INA260 breakout's own screw terminals:
+#   VIN+ from the supply, VIN- to the device. Current then reads positive.
+#   Voltage is read at VIN+, through the breakout's "VB" jumper (leave it intact).
+# =============================================================================
+
+substitutions:
+  fw_version: "0.1"
+
+  # Supplied by the device file. No defaults, so a missing one fails the build:
+  #   device_name, friendly_name, device_comment
+  #   supply_min_v, supply_max_v   the device's own input limits, volts
+  #   load_on_a                    above this the device is running, amps
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  comment: ${device_comment}
+  min_version: 2026.12.2      # the version this file was compiled on
+  project:
+    name: "wkcollis1.lead-monitor"
+    version: ${fw_version}
+
+esp32:
+  variant: esp32c3
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  hardware_uart: USB_SERIAL_JTAG
+
+debug:
+  update_interval: 60s        # feeds free heap, loop time and the reset reason
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+  # No Wi-Fi is normal when the modem is off. This reboot is only for a wedged Wi-Fi
+  # driver with nobody home. It DOES fire with the fallback AP configured
+  # (wifi_component.cpp, 2026.12.2), so everything worth keeping is restored below.
+  reboot_timeout: 1h
+  ap:
+    ssid: "${friendly_name} Fallback"
+    password: !secret ap_password
+
+captive_portal:
+
+api:
+  # The device file adds the encryption key; each board has its own.
+  # 0s = never reboot because HA is unreachable. On the HA PC's board that is the
+  # very event being watched, and a reboot would erase what it saw.
+  reboot_timeout: 0s
+
+ota:
+  # Encrypted with this board's own API key. The first flash is over USB, with
+  # TB1 UNPLUGGED: USB and U3 would otherwise both drive the 3.3 V rail.
+  - platform: esphome
+    encryption:
+
+time:
+  - platform: homeassistant   # keeps running after HA goes away; dates the dips
+    id: ha_time
+
+i2c:
+  id: bus_a
+  sda: GPIO6
+  scl: GPIO7
+  scan: false
+  frequency: 100kHz
+
+# The same INA260 as the sensor below, for the alert registers it does not expose.
+i2c_device:
+  id: ina_regs
+  i2c_id: bus_a
+  address: 0x40
+
+globals:
+  - id: g_seen                # at least one good reading this boot
+    type: bool
+    initial_value: "false"
+  - id: g_last_ms             # millis() of the last good reading (0 = boot)
+    type: uint32_t
+    initial_value: "0"
+  - id: g_good                # good readings in a row
+    type: uint32_t
+    initial_value: "0"
+  - id: g_n                   # 10-reading block: count and sums
+    type: int
+    initial_value: "0"
+  - id: g_sum_v
+    type: float
+    initial_value: "0"
+  - id: g_sum_i
+    type: float
+    initial_value: "0"
+  - id: g_sum_p
+    type: float
+    initial_value: "0"
+  # The record. Restored, because a long outage reboots this board once an hour
+  # (see wifi) and that is exactly when the record matters. Saved within about 60 s
+  # of a change and on every planned reboot; a power cut can lose the last minute.
+  - id: g_min_v
+    type: float
+    restore_value: true
+    initial_value: "NAN"
+  - id: g_max_i
+    type: float
+    restore_value: true
+    initial_value: "NAN"
+  - id: g_low                 # supply is below supply_min_v
+    type: bool
+    restore_value: true       # or every reboot during one long dip counts it again
+    initial_value: "false"
+  - id: g_dips
+    type: uint32_t
+    restore_value: true
+    initial_value: "0"
+  - id: g_dip_t               # when the last dip was seen, epoch s (0 = clock not set)
+    type: uint32_t
+    restore_value: true
+    initial_value: "0"
+  - id: g_stale_reboots       # reboots spent trying to revive a silent INA260
+    type: int
+    restore_value: true       # must survive the reboot it counts
+    initial_value: "0"
+
+sensor:
+  # --- raw, 1 Hz, internal ---------------------------------------------------
+  # update() reads voltage, then current, and publishes nothing on a failed read
+  # (ina260.cpp, 2026.12.2). So a current reading always has its own voltage.
+  - platform: ina260
+    address: 0x40
+    i2c_id: bus_a
+    update_interval: 1s
+    bus_voltage:
+      id: v_raw
+      internal: true
+      accuracy_decimals: 3
+    current:
+      id: i_raw
+      internal: true
+      accuracy_decimals: 4
+      on_value:
+        - lambda: |-
+            const float v = id(v_raw).state;
+            const float i = x;
+            id(g_last_ms) = millis();
+            id(g_seen) = true;
+            if (++id(g_good) == 60 && id(g_stale_reboots) != 0)
+              id(g_stale_reboots) = 0;       // a minute of good data: forgiven
+
+            // Energy. Clamped at zero, so leads fitted backwards count nothing
+            // instead of running the meter down; Current still shows the sign.
+            id(p_raw).publish_state(std::max(0.0f, v * i));
+
+            // Extremes, from the 1 Hz readings.
+            if (std::isnan(id(g_min_v)) || v < id(g_min_v)) id(g_min_v) = v;
+            if (std::isnan(id(g_max_i)) || i > id(g_max_i)) id(g_max_i) = i;
+
+            // Supply dips. The INA260 compares every conversion with the limit in
+            // 07h and LATCHES a miss until 06h is read, so a dip between two 1 Hz
+            // readings is still seen here.
+            // 06h: bit 12 BUL (bus under-voltage), bit 4 AFF (it happened),
+            // bit 0 LEN (latch). 07h: 1.25 mV per bit. [S: TI SBOS656C 8.6.5-8.6.6]
+            // Not armed = first reading after boot, or the chip lost its supply.
+            uint16_t mask = 0;
+            bool low = id(g_low);            // a failed register read changes nothing
+            if (id(ina_regs).read_byte_16(0x06, &mask)) {
+              if ((mask & 0x1001) == 0x1001) {
+                low = (mask & 0x0010) != 0;
+              } else {
+                id(ina_regs).write_byte_16(0x07, (uint16_t) lroundf(${supply_min_v}f / 0.00125f));
+                id(ina_regs).write_byte_16(0x06, 0x1001);
+                low = false;
+              }
+            }
+            if (v < ${supply_min_v}f) low = true;
+            if (low && !id(g_low)) {
+              id(g_dips)++;
+              const auto t = id(ha_time).now();
+              id(g_dip_t) = t.is_valid() ? (uint32_t) t.timestamp : 0;
+              ESP_LOGW("lead", "Supply below ${supply_min_v} V (reading now %.3f V, dip %u)",
+                       v, (unsigned) id(g_dips));
+            }
+            id(g_low) = low;
+            id(supply_low).publish_state(low);
+            id(supply_high).publish_state(v > ${supply_max_v}f);
+
+            // What HA sees: the mean of 10 paired readings.
+            id(g_sum_v) += v;
+            id(g_sum_i) += i;
+            id(g_sum_p) += v * i;
+            if (++id(g_n) >= 10) {
+              const float n = id(g_n);
+              id(load_voltage).publish_state(id(g_sum_v) / n);
+              id(load_current).publish_state(id(g_sum_i) / n);
+              id(load_power).publish_state(id(g_sum_p) / n);
+              id(lowest_voltage).publish_state(id(g_min_v));
+              id(highest_current).publish_state(id(g_max_i));
+              id(supply_dips).publish_state(id(g_dips));
+              id(last_dip).publish_state(id(g_dip_t) == 0 ? std::string() :
+                  ESPTime::from_epoch_utc(id(g_dip_t)).strftime("%Y-%m-%dT%H:%M:%SZ"));
+              id(g_n) = 0;
+              id(g_sum_v) = id(g_sum_i) = id(g_sum_p) = 0.0f;
+            }
+
+  - platform: template
+    id: p_raw
+    internal: true
+    update_interval: never
+
+  # --- published ---------------------------------------------------------------
+  - platform: template
+    name: "Voltage"
+    id: load_voltage
+    unit_of_measurement: V
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: never
+
+  - platform: template
+    name: "Current"
+    id: load_current
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: never
+
+  - platform: template
+    name: "Power"
+    id: load_power
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 2
+    update_interval: never
+
+  # Counts on while HA is down, and is restored after a reboot. A power cut can lose
+  # its last minute; HA ignores a total_increasing drop that small (under 10 %).
+  - platform: integration
+    name: "Energy"
+    id: load_energy
+    sensor: p_raw
+    time_unit: h
+    restore: true
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 4
+    filters:
+      - multiply: 0.001
+      - throttle: 60s
+
+  # Since the last "Reset Extremes". 1 Hz readings, so a spike or an
+  # inrush shorter than that is NOT here; a voltage dip still counts below.
+  - platform: template
+    name: "Lowest Voltage"
+    id: lowest_voltage
+    unit_of_measurement: V
+    device_class: voltage
+    accuracy_decimals: 3
+    update_interval: never
+
+  - platform: template
+    name: "Highest Current"
+    id: highest_current
+    unit_of_measurement: A
+    device_class: current
+    accuracy_decimals: 3
+    update_interval: never
+
+  # Times the supply went below supply_min_v, since the first flash. Switching the
+  # lead off counts as one. Dips closer together than about a second count once.
+  - platform: template
+    name: "Supply Dips"
+    id: supply_dips
+    state_class: total_increasing
+    accuracy_decimals: 0
+    icon: mdi:arrow-collapse-down
+    update_interval: never
+
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: debug
+    free:
+      name: "Free Heap"
+      entity_category: diagnostic
+    loop_time:
+      name: "Loop Time"
+      entity_category: diagnostic
+
+binary_sensor:
+  - platform: status
+    name: "Status"
+
+  - platform: template
+    name: "Load Running"
+    id: load_running
+    device_class: running
+    lambda: |-
+      if (std::isnan(id(load_current).state)) return {};   // no change; see interval
+      return id(load_current).state > ${load_on_a}f;
+
+  - platform: template
+    name: "Supply Low"
+    id: supply_low
+    device_class: problem
+
+  - platform: template
+    name: "Supply High"
+    id: supply_high
+    device_class: problem
+
+  # OFF = the INA260 is not answering. The readings then go to unknown, so an old
+  # number can never pass for a live one.
+  - platform: template
+    name: "INA260 Data Fresh"
+    id: data_fresh
+    device_class: connectivity
+    entity_category: diagnostic
+
+text_sensor:
+  # Unknown if there was none, or if it came before HA had set this board's clock.
+  # Text, not a number: a sensor is a 32-bit float, which steps 128 s at this epoch.
+  - platform: template
+    name: "Last Supply Dip"
+    id: last_dip
+    device_class: timestamp
+    update_interval: never
+  - platform: debug
+    reset_reason:
+      name: "Reset Reason"    # power-on here = this board lost its supply
+      entity_category: diagnostic
+  - platform: version
+    name: "ESPHome Version"
+    hide_timestamp: true
+    entity_category: diagnostic
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      entity_category: diagnostic
+
+button:
+  - platform: template
+    name: "Reset Extremes"
+    icon: mdi:restore
+    entity_category: config
+    on_press:
+      - lambda: |-
+          id(g_min_v) = NAN;
+          id(g_max_i) = NAN;
+  - platform: restart
+    name: "Restart"
+    entity_category: diagnostic
+
+interval:
+  # Watch the INA260. Its driver marks itself failed for good if the chip does not
+  # answer at boot, so only a reboot can bring it back. Three tries, then stay up
+  # with Data Fresh OFF: a dead sensor must not become an endless reboot loop.
+  - interval: 5s
+    then:
+      - lambda: |-
+          const uint32_t quiet = millis() - id(g_last_ms);
+          const bool fresh = id(g_seen) && quiet < 15000;
+          id(data_fresh).publish_state(fresh);
+          if (fresh) return;
+          id(g_good) = 0;
+          if (id(g_seen) && !std::isnan(id(load_voltage).state)) {
+            id(load_voltage).publish_state(NAN);
+            id(load_current).publish_state(NAN);
+            id(load_power).publish_state(NAN);
+            id(p_raw).publish_state(NAN);    // Energy must not bridge the gap
+            id(load_running).invalidate_state();
+            id(supply_low).invalidate_state();
+            id(supply_high).invalidate_state();
+            id(g_n) = 0;
+            id(g_sum_v) = id(g_sum_i) = id(g_sum_p) = 0.0f;
+            ESP_LOGE("lead", "INA260 silent for %u s", (unsigned) (quiet / 1000));
+          }
+          if (quiet > 600000 && id(g_stale_reboots) < 3) {
+            id(g_stale_reboots)++;
+            ESP_LOGE("lead", "INA260 silent 10 min: reboot %d of 3", id(g_stale_reboots));
+            App.safe_reboot();               // globals are saved on the way down
+          }
