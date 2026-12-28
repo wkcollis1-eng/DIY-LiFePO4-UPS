@@ -7,7 +7,7 @@ A small board that meters the lead feeding **one device**. Two are planned, one 
 | Modem Monitor | the Xfinity XB7's 12 V lead | [`modem-monitor.yaml`](modem-monitor.yaml) |
 | HA PC Monitor | the ASRock N100DC-ITX's 18 V lead | [`ha-pc-monitor.yaml`](ha-pc-monitor.yaml) |
 
-**Status (2026-12-28):** the firmware is V0.1. It compiles on ESPHome 2026.12.2, and its logic passed a simulated test on a PC. It has not been flashed or run on a board.
+**Status (2026-12-28):** the firmware is V0.2. It compiles on ESPHome 2026.12.2, and its logic passed a simulated test on a PC. It has not been flashed or run on a board.
 
 The board only reports. It has no output that can switch the device, and no shutdown automation may use its readings: the UPS monitor board in each system does that job.
 
@@ -34,14 +34,16 @@ Files, in [`pcb/`](pcb/): the board, its project file, the BOM and the Gerber zi
 | Connection | Modem Monitor | HA PC Monitor |
 | :--- | :--- | :--- |
 | TB1 pin 1 (GND) | the UPS's common GND bus | the UPS's common GND bus |
-| TB1 pin 2 (+) | the UPS's 12 V bus (owner, 2026-12-28) | the 18 V output: pin 1 of the boost board's TB2 |
+| TB1 pin 2 (+) | the modem's 12 V rail (Rev 4 terminal pin 3), through its own inline fuse, tapped ahead of the 3 A modem fuse (owner, 2026-12-28) | the 18 V output: pin 1 of the boost board's TB2 |
 | INA260 VIN+ | the supply side of the 12 V modem lead | the supply side of the 18 V lead |
 | INA260 VIN− | the XB7 | the N100DC-ITX |
 
 - The device's current runs through the screw terminals on the INA260 breakout, not through this board.
 - Voltage is measured at VIN+, through the breakout's VB jumper. Leave that jumper intact.
 - Keep the device lead's own fuse, upstream of the INA260. F1 protects only this board's supply.
-- **Modem unit, TB1 +:** use the bus, not the modem's 12 V rail. The board then stays up when the modem rail is off, and a short on it cannot pull that rail down. The [Rev 3 design note](../UPS-Monitor-Rev3/rev3-modem-monitor-design.md), section 4, gives the reasoning.
+- **Modem unit, TB1 +:** use the modem's 12 V rail, not the UPS's 12 V bus. The board then turns off when Rev 4 sheds the modem. On the bus it would stay on with no network to report to, and take about 35 mA [S, Rev 3 design note §4] from a pack that is already low.
+- **Modem unit, inline fuse:** put it at the tap, so it also protects the lead to TB1. Proposed size: 1 A time-lag, to be confirmed. The modem regulator limits at 5.1 A [S, Pololu #4984, via Rev 4 design §4.3], well above that. A short on this board still pulls the rail down until the fuse opens, so the modem restarts, which takes 3 to 5 minutes [S, Rev 4 design §1.4]. The fuse keeps that from being a lasting outage. The [Rev 3 design note](../UPS-Monitor-Rev3/rev3-modem-monitor-design.md), section 4, gives the case for the bus, which this decision replaces.
+- **Modem unit, supply:** a shed shows as the board going offline, then a power-on Reset Reason. It is not normally counted as a supply dip.
 - **HA PC unit, supply:** this board loses power whenever the boost turns off, so a boost shutoff is not counted as a supply dip. It shows as the board going offline, then a power-on Reset Reason.
 - **HA PC unit, startup:** C4 (47 µF) adds to the 110 µF already on the boost's 18 V output. That is about 1.5 A more battery current during a 1 ms soft-start [D, 3.2 A per 100 µF × 0.47, boost design §5.3]. Run that document's §10 tests V1 and V2 with this board connected.
 - **Never connect USB while TB1 is powered.** Both would drive the 3.3 V rail.
@@ -63,7 +65,7 @@ What it reports to Home Assistant:
 - **Voltage, Current, Power:** 10-second averages of 1-second readings.
 - **Energy:** kWh. It keeps counting while Home Assistant is down.
 - **Supply Dips, Last Supply Dip, Supply Low:** the INA260 checks every conversion against the limit and holds the result, so a dip that falls between two 1-second readings still counts. Switching the lead off counts as one dip.
-- **Lowest Voltage, Highest Current:** from the 1-second readings only, so a short inrush peak will not show. The Reset Extremes button clears both.
+- **Lowest Voltage, Highest Current:** from the 1-second readings only, so a short inrush peak will not show. Lowest Voltage ignores readings below 5 V: the lead is off, not sagging. The Reset Extremes button clears both.
 - **Load Running, Supply High, INA260 Data Fresh**, and the usual diagnostics.
 
 How it behaves in an outage:
@@ -75,14 +77,16 @@ How it behaves in an outage:
 
 ## First flash and commissioning
 
-1. Add `wifi_ssid`, `wifi_password`, `ap_password`, `api_key_modem_monitor` and `api_key_ha_pc_monitor` to ESPHome's `secrets.yaml`. Each API key must be its own new 32-byte base64 key.
+1. Add `wifi_ssid`, `wifi_password`, `fallback_ap_password`, `api_key_modem_monitor` and `api_key_ha_pc_monitor` to ESPHome's `secrets.yaml`. Each API key must be its own new 32-byte base64 key. Make `fallback_ap_password` a new password, not a copy of the older boards' `ap_password`.
 2. Put all three YAML files in the ESPHome folder. Build `modem-monitor.yaml` or `ha-pc-monitor.yaml`, never the common file.
 3. Flash over USB with TB1 **unplugged**. Later updates go over Wi-Fi.
 4. Unplug USB, check TB1's polarity with a meter, then plug it in.
 5. With no device connected, Current should read about 0 A. Compare Voltage with a meter at VIN+.
 6. Connect the device. Current must read positive; a negative value means VIN+ and VIN− are swapped. Expect about 1.02 to 1.20 A for the XB7 [D, Rev 4 design] and 0.44 A on average for the PC [M, boost design].
 7. Switch the device's lead off and on once. Supply Dips must go up by one, and Supply Low must turn on, then off. If it does not, the dip detection is not working.
+   - Modem unit: pull the 3 A modem fuse. It is after the TB1 tap, so this board stays powered. The modem goes off, so Wi-Fi from it goes too; read the count when it returns.
    - HA PC unit: shut the PC down first. Then open its lead between the TB1 tap and VIN+, so this board stays powered. Home Assistant is down with the PC, so watch from another computer (step 8) or read the count when it returns.
 8. Shut the PC down and note its current, then set `load_on_a` between that value and its idle current.
    - HA PC unit: do this with AC on; no outage is needed. Home Assistant is down with the PC, so run `esphome logs ha-pc-monitor.yaml` on another computer that has these files and `secrets.yaml`. It prints the readings as they change [S, ESPHome 2026.12.2 source]. Not yet tried on this board.
    - This current does not set the boost firmware's `host_off_discharge_a`. That needs the battery current, read on battery with this board connected, because it includes the boost's losses and this board's own draw.
+9. Modem unit: with the modem connected, have Rev 4 turn the modem rail off and on. The rail must come back cleanly with this board's C4 (47 µF) on it, and the modem and this board must both restart. Not yet tested.

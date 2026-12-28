@@ -2,8 +2,8 @@
 # Everything is in lead-monitor-common.yaml; this file is what differs.
 # Add to secrets.yaml first: api_key_modem_monitor (its own key, never a copy).
 #
-# When the UPS sheds the modem, the Wi-Fi goes with it: this board drops off HA and
-# comes back with the modem.
+# This board is fed from the modem's 12 V rail, through its own fuse (README, Wiring).
+# When the UPS sheds the modem, this board loses power too, and comes back with it.
 
 substitutions:
   device_name: modem-monitor

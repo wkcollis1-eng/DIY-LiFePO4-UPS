@@ -6,7 +6,7 @@
 #   ha-pc-monitor.yaml   the Home Assistant PC's 18 V lead
 # Build one of those two files. This one is their package, not a device.
 #
-# STATUS: V0.1. Compiled, and its logic tested on a PC. NOT flashed, NOT bench-tested.
+# STATUS: V0.2. Compiled, and its logic tested on a PC. NOT flashed, NOT bench-tested.
 #
 # WHAT IT DOES: volts, amps, watts and kWh of the device; whether the device is
 # drawing its running current; and every dip of its supply below the device's
@@ -31,7 +31,13 @@
 # =============================================================================
 
 substitutions:
-  fw_version: "0.1"
+  fw_version: "0.2"
+
+  # Below this the lead is off (a fuse pulled, a switch open), not sagging, so
+  # Lowest Voltage ignores it: one switch-off would hide every real sag until
+  # Reset Extremes. It still counts as a supply dip. 5.0 V is a choice, not a
+  # measurement: far below both devices' limits, far above an open lead's 0 V.
+  lead_off_v: "5.0"
 
   # Supplied by the device file. No defaults, so a missing one fails the build:
   #   device_name, friendly_name, device_comment
@@ -69,7 +75,7 @@ wifi:
   reboot_timeout: 1h
   ap:
     ssid: "${friendly_name} Fallback"
-    password: !secret ap_password
+    password: !secret fallback_ap_password   # not the older boards' ap_password
 
 captive_portal:
 
@@ -182,7 +188,8 @@ sensor:
             id(p_raw).publish_state(std::max(0.0f, v * i));
 
             // Extremes, from the 1 Hz readings.
-            if (std::isnan(id(g_min_v)) || v < id(g_min_v)) id(g_min_v) = v;
+            if (v >= ${lead_off_v}f && (std::isnan(id(g_min_v)) || v < id(g_min_v)))
+              id(g_min_v) = v;
             if (std::isnan(id(g_max_i)) || i > id(g_max_i)) id(g_max_i) = i;
 
             // Supply dips. The INA260 compares every conversion with the limit in
