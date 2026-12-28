@@ -1,0 +1,47 @@
+# DRAFT for review -- NOT deployed. Home Assistant does not load this file.
+#
+# Bell notification for "PSU Sense Lost", a binary sensor new in
+# ups-monitor-boost.yaml V2.2. It is ON when PSU_SENSE says AC is absent while the
+# battery is charging or sits at float, so the sense wire (TB1.4), its fuse or R7 is
+# open. The PC keeps running; the wire needs a person.
+#
+# Before using it:
+#   1. Flash V2.2 first. The sensor does not exist until then.
+#   2. Read the real entity id in HA (Settings > Devices > UPS Monitor) and correct
+#      it here. The id below is a GUESS from the device and sensor names.
+#   3. Add it beside the other UPS automations, then run the config gates.
+#   4. Prove it fires: PC on AC, lift TB1.4, wait about 3 min for the bell. Refit the
+#      wire and see the sensor go off.
+#
+# Bell only, no phone push. The notice stays until it is dismissed.
+- id: ups_psu_sense_lost_notify
+  alias: "UPS: PSU sense wire lost"
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.ups_monitor_psu_sense_lost
+      to: "on"
+      for: "00:02:00"
+    # A restart loses the 2 min timer above, so look again after start.
+    - trigger: homeassistant
+      event: start
+      id: start
+  actions:
+    - if:
+        - condition: trigger
+          id: start
+      then:
+        - delay: "00:05:00"
+    - condition: state
+      entity_id: binary_sensor.ups_monitor_psu_sense_lost
+      state: "on"
+    - action: persistent_notification.create
+      data:
+        notification_id: ups_psu_sense_lost
+        title: "UPS: PSU sense wire lost"
+        message: >-
+          The UPS monitor sees no AC at PSU_SENSE, but the battery is not
+          discharging, so AC is present and the wire is not. Check TB1 pin 4, its
+          fuse and R7 on the boost board. The PC keeps running. Until it is fixed,
+          the boost comes back after an outage only once the battery has charged
+          for a minute, not as soon as AC returns.

@@ -1,5 +1,5 @@
 # ============================================================================
-# UPS Monitor V2.1 -- for the "UPS for HA with Boost Rev 1" board
+# UPS Monitor V2.2 -- for the "UPS for HA with Boost Rev 1" board
 # NOT FABRICATED, NOT FLASHED. Do not copy into H:/esphome until the board is
 # built and bench-tested (the Device Builder commits whatever lands there).
 # ============================================================================
@@ -25,7 +25,9 @@
 #               D3 floating (monitor not running) = boost ON (R3).
 #   D4  GPIO6   I2C SDA (INA260)        D5  GPIO7   I2C SCL (INA260)
 #   D6-D9       unconnected
-#   D10 GPIO10  1-Wire DQ (DS18B20), R8 4.7k pull-up fitted on the board
+#   D10 GPIO10  1-Wire DQ (DS18B20). R8 (4.7k pull-up) is marked DNP in the board
+#               file: keep the probe's existing pull-up, or fit R8. (V2.0-V2.1 said
+#               "fitted on the board": wrong, corrected 2026-12-28.)
 #   TB1: 1 +3V3, 2 GND, 3 DQ, 4 PSU_SENSE. INA260 power terminals wired off-board.
 #
 # V2.0 changes, each marked "V2.0" at its site:
@@ -51,6 +53,35 @@
 #                    One-way latch, not "millis() < window" (millis() wraps).
 #   ~ project version 2.0 -> 2.1; boot-complete log line
 #
+# V2.2 changes (2026-12-28), marked "V2.2". The fault: PSU_SENSE lost (wire off or
+# its fuse blown) while on AC. V2.1 then saw "AC absent" plus float current, which
+# is inside the host-off band, and would have cut a RUNNING host in about 30 s; Q2
+# has no input then either, so nothing in hardware stops it. 24 h on AC to
+# 2026-12-28: battery current -0.118 to +0.062 A, every reading in that band
+# [M, n=17214, sensor.ups_monitor_battery_current].
+#   + shed gate      outside the boot window a shed also needs g_load_seen (the
+#                    battery carried the host in THIS outage) and a bus below
+#                    on_battery_threshold_v (float current at float voltage looks
+#                    the same as "host off", so it is never a shed)
+#   ~ boot window    opens only after a true power-on, not after a software
+#                    restart, watchdog, brown-out or deep-sleep wake
+#   ~ survival       entry sheds only with g_load_seen or already shed; the answer
+#                    is stored (survival_shed_ok) for the re-sleeps
+#   + release        also after ac_release_polls of charging current: a charging
+#                    battery proves AC is back when PSU_SENSE cannot
+#   + PSU Sense Lost binary sensor, ported from Rev 4
+#   ~ project version 2.1 -> 2.2; boot-complete log line
+# Residuals, accepted for V2.2:
+#   - A power-on or RESET press (same reason code, ESP-IDF reset_reason.c) with AC
+#     present, PSU_SENSE off AND a full pack still sheds in the boot window, and
+#     stays shed until the wire is fixed (no charge to see).
+#   - A monitor reset between the host going off and the shed (~30 s) forgets
+#     g_load_seen: no shed, so the host may not restart by itself.
+#   - A host shut down by hand early in an outage, bus still at or above
+#     on_battery_threshold_v, is not shed until the bus falls below it.
+#   - AC returning after the host is off but before the shed: Q2 holds the boost
+#     on, the host sees no power cycle. No firmware shed can fix that.
+#
 # OPEN before this can be flashed:
 #   1. host_off_discharge_a is a PLACEHOLDER (0.40 A) [I]. Set it from one
 #      reading on battery with the host shut down (design doc s12.6).
@@ -62,6 +93,13 @@
 #   4. Not ported from Rev 4: the F08 onset-buffer fix (data quality only).
 #   5. Bench, V2.1: power up on battery with AC off. D3 must go HIGH before the
 #      BP-65 output comes on, and the host must never start. Time both.
+#   6. Bench, V2.2: host running on AC, lift PSU_SENSE (TB1.4). The boost must stay
+#      on and PSU Sense Lost must come on after ~60 s. Then, wire still off, cut
+#      AC, shut the host down, and see it shed; restore AC and see it release on
+#      charging current.
+#   7. Read the bus voltage with the host shut down by the ladder. The V2.2 gate
+#      assumes it rests below on_battery_threshold_v [I; a reading at or above
+#      13.15 V falsifies it, and the boost would then not shed].
 # ============================================================================
 # UPS Monitor V1 — PRODUCTION Configuration
 # ============================================================================
@@ -612,6 +650,7 @@ substitutions:
                                      # before D3 goes HIGH. Any invalid read restarts it.
   shed_boot_window_s:       "25"     # V2.1, rule 1 at boot: for this long after the
                                      # monitor boots, shed_boot_polls reads are enough.
+                                     # V2.2: only when that boot was a true power-on.
                                      # Under the BP-65's 30 s reconnect delay (design doc
                                      # s2, s7), so a battery-only power-up sheds before
                                      # the boost can start the host.
@@ -622,6 +661,12 @@ substitutions:
                                      # current test as rule 1: a host drawing above
                                      # host_off_discharge_a is not cut (lowest running
                                      # sample 0.66 A, design doc s12.4 rule 5).
+  shed_evidence_polls:      "3"      # V2.2: consecutive valid 1 s polls that set
+                                     # g_load_seen (discharge at or above
+                                     # host_off_discharge_a) or clear it (charging at or
+                                     # above ac_return_current_a).
+  psu_sense_lost_delay:     "60s"    # V2.2: PSU Sense Lost must hold this long (Rev 4
+                                     # plausibility_alert_delay value).
   shed_require_cvrf:        "true"   # rule 3: count only reads whose INA260 CVRF bit
                                      # says the conversion is fresh (from Rev 4 V4.4).
   shed_plausible_v_min:     "5.0"    # a shed-path bus read outside this window is
@@ -634,7 +679,7 @@ esphome:
   comment: ${device_description}
   project:
     name: "wkcollis1.ups-monitor"
-    version: "2.1"
+    version: "2.2"
   # V2.0 -- system header for RTC_CNTL_PAD_HOLD_REG, which on_boot 900 reads for
   # GPIO5's hold bit. A lambda cannot reach it otherwise: the 2026-12-02 compile
   # on ESPHome 2026.11.2 failed "'RTC_CNTL_PAD_HOLD_REG' was not declared".
@@ -648,7 +693,8 @@ esphome:
     # core reset (software restart, OTA, task/int WDT, deep-sleep wake) keeps.
     #   bit set   -> we were shed before this reset or wake: stay shed. HIGH is
     #                re-asserted under the hold, so the pad never glitches LOW;
-    #                only the supervisor releases it, after 60 s of AC.
+    #                only the supervisor releases it, after 60 s of AC (V2.2: or
+    #                60 s of charging current).
     #   bit clear -> power-on, brown-out, RESET or RTC-WDT, or not shed: drive
     #                LOW = boost ON, what the floating pad already gave it.
     # Survival wakes need no special case: survival entry and re-sleep shed and
@@ -951,14 +997,17 @@ esphome:
               # V2.0 -- shed and hold before the re-sleep (s12.4 rules 1, 4).
               # Normally already held (on_boot 900); re-asserted in case a reset
               # that clears the hold (power-on, brown-out) came mid-survival.
+              # V2.2 -- only if survival entry was allowed to shed (survival_shed_ok).
               - lambda: |-
-                  if (!id(shed_latched)) {
-                    id(shed_latched) = true;
-                    if (id(shed_count) < 1000000000) id(shed_count) += 1;
-                    ESP_LOGW("ups.boost", "SHED #%d at survival re-sleep -> D3 HIGH, held",
-                             id(shed_count));
+                  if (id(shed_latched) || id(survival_shed_ok)) {
+                    if (!id(shed_latched)) {
+                      id(shed_latched) = true;
+                      if (id(shed_count) < 1000000000) id(shed_count) += 1;
+                      ESP_LOGW("ups.boost", "SHED #%d at survival re-sleep -> D3 HIGH, held",
+                               id(shed_count));
+                    }
+                    id(boost_en_set).execute(true, true);
                   }
-                  id(boost_en_set).execute(true, true);
               # V1.6 fix: flush NVS before deep sleep. The re-sleep path just
               # incremented survival_cycle_count (restore_value: yes) and updated the
               # V1.14 wake-capture globals; the 100 ms lets the restoring-globals
@@ -1043,7 +1092,7 @@ esphome:
       then:
         - logger.log:
             level: INFO
-            format: "UPS Monitor V2.1 (boost board) boot complete -- boost EN supervisor (D3/GPIO5, PSU sense GPIO4), INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO10, timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
+            format: "UPS Monitor V2.2 (boost board) boot complete -- boost EN supervisor (D3/GPIO5, PSU sense GPIO4), INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO10, timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
 
 esp32:
   board: seeed_xiao_esp32c3
@@ -1244,6 +1293,26 @@ globals:
     type: int
     initial_value: '-1'
     restore_value: no
+  # V2.2: evidence that the battery really carried the host in this outage. Not
+  # restored: after a restart a host still running sets it again in 3 polls.
+  - id: g_load_seen
+    type: bool
+    initial_value: 'false'
+    restore_value: no
+  - id: g_load_n              # consecutive valid polls at or above host_off_discharge_a
+    type: int
+    initial_value: '0'
+    restore_value: no
+  - id: g_chg_n               # consecutive valid polls charging >= ac_return_current_a
+    type: int
+    initial_value: '0'
+    restore_value: no
+  # V2.2: survival entry's shed decision. Restored: a re-sleep after a brown-out
+  # (which clears the pad hold) must know it. Written once per survival entry.
+  - id: survival_shed_ok
+    type: bool
+    initial_value: 'false'
+    restore_value: yes
   - id: g_shed_low_n          # consecutive valid host-off polls with AC absent
     type: int
     initial_value: '0'
@@ -1638,13 +1707,18 @@ interval:
   #              move g_mains_state. A failed sample (NaN) is missing data: it
   #              breaks every run and moves nothing.
   #   2. RELEASE shed and AC continuously present ac_release_polls -> D3 LOW,
-  #              hold cleared. The only path that drives D3 low (rule 3).
+  #              hold cleared. V2.2: or the battery charging for ac_release_polls
+  #              consecutive valid polls. Only the PSU charges it, so that is AC
+  #              back with PSU_SENSE lost. No other path drives D3 low (rule 3).
   #   3. SHED    AC debounced ABSENT and shed_host_off_polls consecutive VALID
   #              reads with -host_off_discharge_a < I < ac_return_current_a ->
   #              D3 HIGH + hold. VALID = I2C ok, CVRF fresh, bus V plausible.
   #              Charging current with AC "absent" is contradictory, not host-off.
   #              V2.1: in the first shed_boot_window_s after boot, shed_boot_polls
   #              reads are enough (battery-only power-up; same current test).
+  #              V2.2: that window opens only after a true power-on. Outside it a
+  #              shed also needs g_load_seen and a bus < on_battery_threshold_v on
+  #              every counted read, so a lost PSU_SENSE on AC cannot cut the host.
   #   4. APPLY   boost_en_set on a change; the pad is read back every poll and
   #              re-set up after 2 mismatches. D3 HIGH with AC present reads back
   #              HIGH here (Q2 clamps Q1's base behind R2, not the pad).
@@ -1660,8 +1734,10 @@ interval:
           // first poll at or after shed_boot_window_s. millis() wraps at ~49.7
           // days, so "millis() < window" alone would reopen it after every wrap
           // (the V2.1 draft did exactly that; caught before the gate, 2026-12-02).
-          // A deep-sleep wake is a reset, so the window reopens then, as it should.
-          static bool boot_window = true;
+          // V2.2: opens only after a true power-on, the case it exists for. A
+          // software restart, watchdog, brown-out or deep-sleep wake can happen on AC
+          // with a running host, where a lost PSU_SENSE would make this window cut it.
+          static bool boot_window = esp_reset_reason() == ESP_RST_POWERON;
           if (boot_window && millis() >= ${shed_boot_window_s}UL * 1000UL) boot_window = false;
           if (id(survival_mode_active)) return;
 
@@ -1688,16 +1764,17 @@ interval:
           }
 
           bool shed = id(shed_latched);
-          if (shed) {
+          if (id(g_mains_state) == 1) id(g_load_seen) = false;   // V2.2: outage over
+          if (shed && id(g_mains_hi_n) >= ${ac_release_polls}) {
             // ---- 2. RELEASE (rule 2). Q2 turned the boost on when AC came back;
             // the 60 s only decides what a blip does.
-            if (id(g_mains_hi_n) >= ${ac_release_polls}) {
-              shed = false;
-              ESP_LOGI("ups.boost", "RELEASE | AC present %d s, PSU %.2f V -> D3 LOW, hold cleared",
-                       id(g_mains_hi_n), psu);
-            }
+            shed = false;
+            ESP_LOGI("ups.boost", "RELEASE | AC present %d s, PSU %.2f V -> D3 LOW, hold cleared",
+                     id(g_mains_hi_n), psu);
           } else if (id(g_mains_state) != 0 || id(g_onset_capturing)) {
             id(g_shed_low_n) = 0;                  // shed needs AC debounced ABSENT
+            id(g_load_n) = 0;
+            id(g_chg_n) = 0;
           } else {
             // ---- 3. SHED (rule 1): valid, fresh reads at the host-off level.
             uint8_t reg;
@@ -1724,11 +1801,41 @@ interval:
                                v >= ${shed_plausible_v_min}f && v <= ${shed_plausible_v_max}f;
             if (!valid) {
               id(g_shed_low_n) = 0;                // missing data: no new decision
+              id(g_load_n) = 0;
+              id(g_chg_n) = 0;
               if (id(g_shed_stale_reads) < 1000000000) id(g_shed_stale_reads) += 1;
               if (id(g_shed_stale_reads) % 60 == 1)
                 ESP_LOGW("ups.boost", "Shed read rejected (i2c %s, CVRF %d, V %.3f) | %d total -- no decision",
                          i2c_ok ? "ok" : "ERR", cvrf ? 1 : 0, v, id(g_shed_stale_reads));
-            } else if (i > -${host_off_discharge_a}f && i < ${ac_return_current_a}f) {
+            } else {
+              // ---- 3a. V2.2 EVIDENCE: did the battery carry the host in this outage?
+              if (i <= -${host_off_discharge_a}f) {
+                if (id(g_load_n) < 30000) id(g_load_n) += 1;
+              } else {
+                id(g_load_n) = 0;
+              }
+              if (i >= ${ac_return_current_a}f) {
+                if (id(g_chg_n) < 30000) id(g_chg_n) += 1;
+              } else {
+                id(g_chg_n) = 0;
+              }
+              if (id(g_load_n) >= ${shed_evidence_polls}) id(g_load_seen) = true;
+              if (id(g_chg_n) >= ${shed_evidence_polls}) id(g_load_seen) = false;
+            }
+            if (!valid) {
+              // handled above
+            } else if (shed) {
+              // ---- 2b. V2.2 RELEASE on charging: AC is back, PSU_SENSE is not.
+              id(g_shed_low_n) = 0;
+              if (id(g_chg_n) >= ${ac_release_polls}) {
+                shed = false;
+                ESP_LOGW("ups.boost",
+                  "RELEASE | battery charging %.3f A for %d s with PSU sense absent (%.2f V) -> D3 LOW; check the PSU_SENSE wire",
+                  i, id(g_chg_n), psu);
+              }
+            } else if (i > -${host_off_discharge_a}f && i < ${ac_return_current_a}f &&
+                       (boot_window ||
+                        (id(g_load_seen) && v < ${on_battery_threshold_v}f))) {
               if (id(g_shed_low_n) < 30000) id(g_shed_low_n) += 1;
               // V2.1: inside the boot window fewer reads are needed (rule 1,
               // battery-only power-up). A host drawing above the threshold never
@@ -1744,7 +1851,7 @@ interval:
                 id(g_shed_low_n) = 0;
               }
             } else {
-              id(g_shed_low_n) = 0;                // host still drawing, or charging
+              id(g_shed_low_n) = 0;                // host drawing, charging, or no evidence
             }
           }
 
@@ -2872,6 +2979,24 @@ binary_sensor:
     icon: "mdi:power-plug-off"
     lambda: 'return gpio_get_level(GPIO_NUM_5) == 1;'
 
+  # V2.2 -- PSU Sense Lost, ported from Rev 4: PSU sense says absent, yet the
+  # battery is charging, or sits at float voltage with float current. The
+  # PSU_SENSE wire is off, its fuse is blown, or R7 is open. While this is ON, Q2
+  # has lost its input too. The host keeps running (V2.2 shed gate), but the wire
+  # needs a person: HA should say so.
+  - platform: template
+    name: "PSU Sense Lost"
+    id: psu_sense_lost
+    device_class: problem
+    lambda: |-
+      float i = id(ina260_current).state;
+      float v = id(ina260_voltage).state;
+      if (isnan(i) || isnan(v) || id(g_mains_state) != 0) return false;
+      return i > ${ac_return_current_a}f ||
+             (v > ${onset_float_v_min}f && fabsf(i) < ${onset_float_i_max}f);
+    filters:
+      - delayed_on: ${psu_sense_lost_delay}
+
   # --------------------------------------------------------------------------
   # On Battery — primary outage indicator (Dashboard panel ③)
   # Transitions LOW→HIGH on grid failure; HIGH→LOW on grid restoration.
@@ -3398,13 +3523,22 @@ binary_sensor:
         #     and the supervisor pauses from here (survival_mode_active), so this
         #     path sheds itself. The hold lasts through the deep sleep; the
         #     deep_sleep.enter shutdown hooks commit shed_count (V1.14 note).
+        #     V2.2: only if the battery carried the host in this outage, or we are
+        #     already shed. Otherwise a lost PSU_SENSE plus a bus under
+        #     on_battery_threshold_v on AC would cut a running host here. Not shed ->
+        #     D3 floats through the sleep -> boost ON (R3).
         - lambda: |-
-            if (!id(shed_latched)) {
-              id(shed_latched) = true;
-              if (id(shed_count) < 1000000000) id(shed_count) += 1;
-              ESP_LOGW("ups.boost", "SHED #%d at survival entry -> D3 HIGH, held", id(shed_count));
+            id(survival_shed_ok) = id(g_load_seen) || id(shed_latched);
+            if (!id(survival_shed_ok)) {
+              ESP_LOGW("ups.boost", "Survival entry WITHOUT a shed: no battery discharge seen in this outage");
+            } else {
+              if (!id(shed_latched)) {
+                id(shed_latched) = true;
+                if (id(shed_count) < 1000000000) id(shed_count) += 1;
+                ESP_LOGW("ups.boost", "SHED #%d at survival entry -> D3 HIGH, held", id(shed_count));
+              }
+              id(boost_en_set).execute(true, true);
             }
-            id(boost_en_set).execute(true, true);
         # 5. Enter survival sleep (timer-wake). Explicit deep_sleep.enter is
         #    manual=true, so it sleeps regardless of any watchdog prevent.
         - deep_sleep.enter:
