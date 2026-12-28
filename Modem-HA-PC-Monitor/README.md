@@ -28,11 +28,13 @@ Files, in [`pcb/`](pcb/): the board, its project file, the BOM and the Gerber zi
 
 > [!WARNING]
 > **TB1 pin 1 is GND and pin 2 is +.** UPS-Monitor Rev 3 is the other way round. This board has no reverse-polarity protection, so check the lead with a meter before plugging it in.
+>
+> **HA PC unit: do not run a straight pin-to-pin lead from the [boost board](../UPS-Monitor-Boost-Rev1/).** Its TB2 is the same 2-pole block, but pin 1 is the 18 V output and pin 2 is BP+, the 12 V battery feed [M, board file]. Run TB2 pin 1 to this board's TB1 **pin 2**. TB2 has no ground, so take TB1 pin 1 from the common GND bus.
 
 | Connection | Modem Monitor | HA PC Monitor |
 | :--- | :--- | :--- |
 | TB1 pin 1 (GND) | the UPS's common GND bus | the UPS's common GND bus |
-| TB1 pin 2 (+) | the UPS's 12 V bus (owner, 2026-12-28) | the 18 V output |
+| TB1 pin 2 (+) | the UPS's 12 V bus (owner, 2026-12-28) | the 18 V output: pin 1 of the boost board's TB2 |
 | INA260 VIN+ | the supply side of the 12 V modem lead | the supply side of the 18 V lead |
 | INA260 VIN− | the XB7 | the N100DC-ITX |
 
@@ -40,6 +42,8 @@ Files, in [`pcb/`](pcb/): the board, its project file, the BOM and the Gerber zi
 - Voltage is measured at VIN+, through the breakout's VB jumper. Leave that jumper intact.
 - Keep the device lead's own fuse, upstream of the INA260. F1 protects only this board's supply.
 - **Modem unit, TB1 +:** use the bus, not the modem's 12 V rail. The board then stays up when the modem rail is off, and a short on it cannot pull that rail down. The [Rev 3 design note](../UPS-Monitor-Rev3/rev3-modem-monitor-design.md), section 4, gives the reasoning.
+- **HA PC unit, supply:** this board loses power whenever the boost turns off, so a boost shutoff is not counted as a supply dip. It shows as the board going offline, then a power-on Reset Reason.
+- **HA PC unit, startup:** C4 (47 µF) adds to the 110 µF already on the boost's 18 V output. That is about 1.5 A more battery current during a 1 ms soft-start [D, 3.2 A per 100 µF × 0.47, boost design §5.3]. Run that document's §10 tests V1 and V2 with this board connected.
 - **Never connect USB while TB1 is powered.** Both would drive the 3.3 V rail.
 
 ## Firmware
@@ -78,4 +82,7 @@ How it behaves in an outage:
 5. With no device connected, Current should read about 0 A. Compare Voltage with a meter at VIN+.
 6. Connect the device. Current must read positive; a negative value means VIN+ and VIN− are swapped. Expect about 1.02 to 1.20 A for the XB7 [D, Rev 4 design] and 0.44 A on average for the PC [M, boost design].
 7. Switch the device's lead off and on once. Supply Dips must go up by one, and Supply Low must turn on, then off. If it does not, the dip detection is not working.
+   - HA PC unit: shut the PC down first. Then open its lead between the TB1 tap and VIN+, so this board stays powered. Home Assistant is down with the PC, so watch from another computer (step 8) or read the count when it returns.
 8. Shut the PC down and note its current, then set `load_on_a` between that value and its idle current.
+   - HA PC unit: do this with AC on; no outage is needed. Home Assistant is down with the PC, so run `esphome logs ha-pc-monitor.yaml` on another computer that has these files and `secrets.yaml`. It prints the readings as they change [S, ESPHome 2026.12.2 source]. Not yet tried on this board.
+   - This current does not set the boost firmware's `host_off_discharge_a`. That needs the battery current, read on battery with this board connected, because it includes the boost's losses and this board's own draw.
