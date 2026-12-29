@@ -192,6 +192,8 @@ Monitor connected.**
 - Supply A set for Battery Voltage ≈ 12.80 V. No PSU on the bus, and nothing on TB2 pad 1.
 - Dummy load: 12 Ω, rated 50 W or more (21 V across it is 37 W [D]), with 330 µF rated 50 V
   across it.
+- **DS18B20 unplugged from TB2.** Its ground is on the GND bus (design doc 1.3, revision 15), so
+  opening the GND lead would put up to about the BUS voltage across it.
 - A switch in the GND lead, between the +BUS terminal's GND pole and the GND bus.
 - **USB and the UART adapter unplugged.** Their ground would stand in for the open lead, or carry
   its current.

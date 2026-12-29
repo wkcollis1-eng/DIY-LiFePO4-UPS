@@ -5,7 +5,7 @@ the 16:25 save with the REF\*\* placeholders deleted, and its Gerbers and drill 
 again. Section 4.9 is the pre-order evaluation of both saves; the 19:27 save is within OSH
 Park's limits and its fabrication files match it. Those Gerbers and that drill file are the uploaded set, in [`pcb/`](pcb/). The board file beside them is the 19:53 save: fills aside, the 19:27 board with TB2's Value and Description set. The BOM there is the 19:48 export (open item 5). Rev 4 firmware V4.4 is written and compiles; no Rev 4
 firmware has been flashed or bench-tested (sections 4.8, 4.9 and 8.1).
-**Document revision:** 14 (2026-12-28): the modem's return moves from the GND bus to the board, TB2 pin 2, so that one open GND wire cannot over-voltage the modem (sections 1.3, 3 and 5; item 42). Wiring only; the board does not change. Revision 13 (2026-12-02): corrections only, to the status, the deployed board and the closed ALERT item; no design change. Revision 12 (2026-12-01) added section 4.9, the pre-order evaluation of the
+**Document revision:** 15 (2026-12-28): the DS18B20's ground goes to the GND bus, so TB2 pin 2 holds only the modem's return (section 1.3). Revision 14 (2026-12-28): the modem's return moves from the GND bus to the board, TB2 pin 2, so that one open GND wire cannot over-voltage the modem (sections 1.3, 3 and 5; item 42). Wiring only; the board does not change. Revision 13 (2026-12-02): corrections only, to the status, the deployed board and the closed ALERT item; no design change. Revision 12 (2026-12-01) added section 4.9, the pre-order evaluation of the
 2026-12-01 16:25 save, with TB2's 2026-11-30 pin order and the bench procedure corrected to
 match. Where section 4.9 and an earlier section disagree about the board, section 4.9
 describes the board being ordered. Revision 11 (2026-11-28) brought F1, the BUS terminal, the track widths and the
@@ -121,9 +121,14 @@ the firmware and its commissioning test close those cases (section 8, open items
     listing [S: DigiKey, VN04A1500000G; no maker's sheet read]. Its pad meets the GND zone through
     four thermal spokes on each layer, and the +BUS GND pad joins it solidly [M: Rev 4.1-MODEM
     zone fills].
-  - **Fit:** TB2 is listed for 18 to 30 AWG on a small (M1.6) screw, and the DS18B20's ground
-    shares the pole. If the two wires do not both clamp, solder the sensor's ground to the GND
-    test pad and leave pin 2 to the modem. The modem lead's gauge is not recorded (item 42).
+  - **Fit:** TB2 is listed for 18 to 30 AWG on a small (M1.6) screw. The modem lead's gauge is not
+    recorded (item 42).
+  - **The DS18B20's ground goes to the GND bus, not to TB2 pin 2** (owner, 2026-12-28, revision
+    15). In normal use the offset from the board's GND is a few mV. If the GND lead opens, the
+    sensor becomes the board's only path to the bus: up to about the BUS voltage can appear across
+    it and push current through its DQ and 3.3 V wires, so expect to replace the sensor and perhaps
+    the XIAO [I; falsified if a spare sensor and XIAO survive test T1b]. The modem stays protected,
+    because its return is on the board. The soldered GND test pad would avoid this.
   - **Superseded:** the owner's 2026-11-09 layout, never wired, returned the modem to the GND bus.
     The GND lead then carried only the difference between input and output, at most about 0.66 A
     [D: 2.15 − 1.49, Kirchhoff's current law on the board's three power terminals].
@@ -1862,8 +1867,7 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
     - The saves between 2026-11-12 and 2026-11-28 are not described here.
 42. **Open GND lead (revision 14, section 1.3):**
     - Run bench test T1b on a dummy load before the XB7 is first connected.
-    - Read the modem lead's wire gauge, and confirm it clamps in TB2 pin 2 with the DS18B20's
-      ground.
+    - Read the modem lead's wire gauge, and confirm it clamps in TB2 pin 2.
     - Next board revision: give the modem's return its own pole beside +12V_MODEM.
 
 ## Sources
@@ -1922,3 +1926,4 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 | 12 | 2026-12-01 | Pre-order evaluation of the Rev 4.1-MODEM board saved 2026-12-01 16:25, in a new section 4.9. Verdict: do not order until the three REF\*\* placeholders are deleted and the Gerbers, drill file and BOM regenerated. Owner's calls: the BUS terminal's 1.2 mm holes against YO0301500000G's recommended 1.30 mm [S], R8 in the BOM, TB2's Value, silk at the edges and "PSU_S" at 0.70 mm, the BUS 3D model. DRC: 116 violations, 20 errors, 0 unconnected, the same set as the 10:53 save's; parity not checked. Gerbers match the save; zone fills current; all seven pins match firmware V4.4. TB2 reordered 2026-11-30 (pad 1 PSU_SENSE, pad 4 DQ), with the new slip hazards in section 3; R10 named (RNMF14FTC33K0, 2.816 to 3.143 V at GPIO10 [D]); R9's feed 0.60 mm on the front. Status header, sections 3, 4.8 and 7, items 1, 4, 5, 24, 25, 34 (closed), 37, 38, 40 and 41, and Sources updated. The bench procedure's TB2 pads and T1 band, and the firmware's comments, were corrected to match; the firmware's code is unchanged. Follow-up the same evening: the 19:27 save deletes the placeholders and changes nothing else; DRC 104 violations, 11 errors, 0 unconnected; within OSH Park's limits; the new Gerbers and drill file match it; the BOM was not regenerated (section 4.9; item 4 closed). Later that evening: the board, its Gerbers and the owner's 19:32 BOM were committed in `pcb/`, with R8 marked DNP in the BOM (item 5). The 19:53 save, which sets TB2's Value and changes no copper, then replaced the board, with the 19:48 BOM (item 5) |
 | 13 | 2026-12-02 | Corrections; no design change. Status header: the 19:53 board and 19:48 BOM in `pcb/` (item 5) replace "the BOM was not regenerated". "The deployed board" was THT Rev 1, not the board in service: Rev 3 had replaced it by 2026-11-04, before revision 1. A note at the top says so, and that the comparisons were not redone against Rev 3; Sources corrected. Section 4.7 and Sources: the CHANGELOG's ALERT Pending item is closed. Master file note and Sources: the board files now in this repository (`pcb-rev4.0/`). |
 | 14 | 2026-12-28 | Wiring change, owner's decision; the board does not change. The modem's return moves from the enclosure GND bus to TB2 pin 2, because an open GND lead would otherwise raise the modem's 12 V rail to about 15 to 21 V on battery [I]. Sections 1.3 and 3 and item 10 updated, a row added to section 5, new item 42, and bench test T1b added to the bench procedure. |
+| 15 | 2026-12-28 | Wiring change, owner's decision; the board does not change. The DS18B20's ground goes to the GND bus, leaving TB2 pin 2 to the modem's return. An open GND lead may then damage the sensor and the XIAO [I]; the modem stays protected. Section 1.3 and item 42 updated; T1b now runs with the sensor unplugged. |
