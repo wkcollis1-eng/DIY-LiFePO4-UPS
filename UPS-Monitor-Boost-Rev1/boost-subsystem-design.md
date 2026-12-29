@@ -2,7 +2,7 @@
 
 **Subsystem:** 12 V bus → 18 V regulated feed for ASRock N100DC-ITX (Home Assistant host)
 **Parent system:** DIY LiFePO4 UPS (`wkcollis1-eng/DIY-LiFePO4-UPS`)
-**Date:** 2026-07-20 · **Version:** BOOST-DS-r2 · **Status:** Design complete — pending bench validation (§10) · **r2 2026-11-19:** as-built integrated PCB and EN-control operating spec added as §12 · **2026-11-22:** the September cut readings identified (§12.4 rule 5) · **2026-12-02:** firmware `ups-monitor-boost.yaml` V2.0 written for the Rev 1 board, compile-gated, not flashed (§12.6); V2.1 the same day adds rule 1's boot window, the owner's decision (§12.4)
+**Date:** 2026-07-20 · **Version:** BOOST-DS-r2 · **Status:** Design complete — pending bench validation (§10) · **r2 2026-11-19:** as-built integrated PCB and EN-control operating spec added as §12 · **2026-11-22:** the September cut readings identified (§12.4 rule 5) · **2026-12-02:** firmware `ups-monitor-boost.yaml` V2.0 written for the Rev 1 board, compile-gated, not flashed (§12.6); V2.1 the same day adds rule 1's boot window, the owner's decision (§12.4) · **2026-12-28:** open ground wire added as overvoltage path 5 (§8); the host's return moves from the star to the board (§12.1)
 
 Every numeric claim in this document carries its basis inline. Figures marked **[est.]** are engineering estimates, **[unpub.]** rest on unpublished vendor data, and **[meas.]** are measured. Anything not [meas.] that gates a pass/fail is listed in §10.
 
@@ -131,8 +131,14 @@ Baseline: 20.9 V is the *specification* ceiling; the true damage threshold is un
 | 2 | Current-limit-exit overshoot at end of soft-start (integrator wind-up; ΔV ≈ I·t_lag/C_total) | 2 A × 100 µs [est.] / 110 µF ≈ 1.8 V → ~19.8 V peak, 1.1 V under ceiling; board caps only improve it | Bounded; **scope-gated** (§10) |
 | 3 | Inductor energy dump | ½L·ΔI² into 110 µF: V_pk = √(18² + L·ΔI²/C) ≈ 18.01 V with L ≈ 3.3 µH [est.], ΔI = 4 A | Closed by arithmetic |
 | 4 | Setpoint/feedback failure (pot drift; wiper-open) | Lacquer closes drift; wiper-open is the residual single-point failure, excursion uncharacterized | Only path with no mitigation — the case for the optional TVS |
+| 5 | **Board ground wire opens while running, with the host's return on the star** (added 2026-12-28) | The boost still holds 18 V above its own ground, but that ground rises toward BP+ and takes the output with it. Peak at the host about 26–27 V with 100 µF of host input capacitance, 23.5–24.3 V with 300 µF, 20.4–20.9 V with 1000 µF [I, note below]. **Wiring rule in §12.1:** land the host's return on the board | **Open** until wired that way; then closed on paper, and test V6 confirms |
 
-All *undervoltage* failures (module dead, EN shed, LVD, sag) pass ≤13.3 V to a 17.1 V-floor host: non-damaging by construction. Residual electrical damage probability with OP-1, lacquer, and a passed scope gate: ~1 % class over system life, dominated by paths 1 (procedural lapse) and 4. The dominant real threat to the host remains filesystem corruption from hard power loss — addressed by the four-tier ladder plus BIOS *Restore on AC/Power Loss = Power On* (required setting, see OP-3).
+**Path 5, basis (2026-12-28).** Averaged-boost model: 12.8 V bus, 230 µF in, 110 µF out, 8–20 W host load, 10 A input limit. Switching stops at the U3V70A's typical 2.4 V falling lockout, and Pololu lists no output overvoltage protection [S: pololu.com/product/2890].
+- With the ground wire intact, or with the host's return on the board's ground, the same model stays at 18.0 V or below [I].
+- The result depends on the unpublished loop speed: a loop 8 times slower gives about 21.8 V at 300 µF [I]. The host's input capacitance is also unpublished.
+- Falsified by V6's optional star-return run (§10): a 330 µF dummy load that stays under 20.9 V when the ground wire opens.
+
+All *undervoltage* failures (module dead, EN shed, LVD, sag) pass ≤13.3 V to a 17.1 V-floor host: non-damaging by construction. Residual electrical damage probability with OP-1, lacquer, and a passed scope gate: ~1 % class over system life, dominated by paths 1 (procedural lapse) and 4. That estimate predates path 5 and holds only with the host's return on the board (§12.1). The dominant real threat to the host remains filesystem corruption from hard power loss — addressed by the four-tier ladder plus BIOS *Restore on AC/Power Loss = Power On* (required setting, see OP-3).
 
 ---
 
@@ -156,6 +162,7 @@ One bench session, four channels: **Vout at the boost**, **Vout at the board jac
 | V3 | Bus during V1/V2 with XB7 attached | No XB7 reboot; bus excursion brief and recovering |
 | V4 | Load step (host boot / burst) | Jack voltage ≥ 17.1 V throughout |
 | V5 | Barrel insertion into live 18 V rail | No overshoot > 20.9 V at the board |
+| V6 | Board ground wire opened under load (path 5, §8). **Dummy load only, never the host or the HA PC Monitor:** about 40 Ω, rated 25 W or more (27 V across it is 18 W), with 330 µF rated 50 V across it. Scope across the load. Run it with the load's return on the board (§12.1) | Load voltage never above 20.9 V (expected: 18 V or below, falling to 0). Optional: repeat with the return on the star, to measure the fault itself |
 
 Closes on measurement the assumptions marked [est.]/[unpub.] in §§5.1, 6, 7, 8.2. **If V1/V2 fail (hiccup):** add inrush limiting (NTC, series R, or controlled EN soft-enable) — *do not shrink the output cap*; the event is dominated by the N100DC's input capacitance. If V5 shows overshoot: fit the SMCJ20A TVS. If measured sag is the tighter side of the window, nudge the setpoint to 18.5 V (rebalances the 0.9 V sag / 2.9 V overshoot budgets).
 
@@ -171,7 +178,7 @@ Closes on measurement the assumptions marked [est.]/[unpub.] in §§5.1, 6, 7, 8
 | R4 | DR-1 structural rule + V2 current log | Rule adopted; bench open |
 | R5 | §7 analysis + V3 | Analysis complete; bench open |
 | R6 | V1/V2 | Open |
-| R7 | §8 + OP-1 + lacquer | Closed on paper; V5 confirms |
+| R7 | §8 + OP-1 + lacquer + the ground rule (§12.1) | **Reopened 2026-12-28** (path 5): closed on paper once the host's return is on the board; V5 and V6 confirm |
 | R8 | 53.3 Wh ÷ 23.2 W arithmetic on measured values | **Closed [meas.]** |
 
 **Confidence statement:** ~90 % on paper that the subsystem integrates reliably (with DR-1 adopted); moves to ~95 % on a passed §10 session, residual being first-real-outage unknowns.
@@ -190,7 +197,16 @@ This section uses the R15 tags: **[M]** measured, **[S]** spec with source, **[D
   - BUS+ → F2 → `+3V3_Fused` → D24V7F3 VIN. Despite its name, `+3V3_Fused` carries the ~12 V bus.
   - BP+ → F1 → `V_FUSED` (220 µF bulk `220uF`, 10 µF C6) → U3V70A VIN.
   - U3V70A VOUT → `18V_OUT` (100 µF `100uF`, 10 µF C5) → BUS.4 → the 5 A fused output lead → N100DC.
-  - GND: BUS.2 goes to the common star ground shared by the battery, PSU and BP-65. The host's 18 V return lands on that star (owner, 2026-11-19).
+  - GND: BUS.2 goes to the common star ground shared by the battery, PSU and BP-65. The host's 18 V return lands on that star (owner, 2026-11-19). **Superseded 2026-12-28** by the ground rule below.
+- **Ground rule (2026-12-28): the host's return lands on the board, not on the star.** Otherwise one open wire over-voltages the host (§8, path 5). On the Rev 1 board [M: pad nets, `UPS for HA with Boost Rev 1.kicad_pcb`]:
+  - BUS pin 1 (GND): the 16 AWG wire to the star, alone. The Rev 1 file numbers this terminal pin 1 GND, pin 2 bus.
+  - TB1 pin 2 (GND): the host's 22 AWG return, beside the DS18B20's ground wire. It is the only other GND pole; TB2 has none. TB1 is listed at 6 A and 18–30 AWG [S: DigiKey, VN04A1500000G; no maker's sheet read], against the host's 1.1 A peak (§3, R2). Its screw is small (M1.6), so tug-test both wires.
+  - Do not put the return and the star wire in one ferrule or under one screw. If the pair pulled out together they would stay joined to each other but not to the board, which is the fault again.
+  - The HA PC Monitor's ground joins the host's return, not the star. Add no other link from the return to the star: it would hide a lost wire.
+  - Either wire coming off then only removes the host's power.
+  - The star wire now carries the boost's whole input current, up to 2.46 A (§12.2). That is 3.3 mV in 4 in of 16 AWG [D: 2.46 A × 1.339 mΩ], contacts not included, and the INA260's bus voltage reads low by it.
+  - Next board revision: make TB2 three poles, 18 V, GND and BP+, so the host's lead leaves as the twisted pair §6 assumes.
+- **The UPS in service** (separate carriers, no Rev 1 board) also returns the N100 to the common star (owner, 2026-12-28). Two ground wires join its boost to the star, one from the input carrier and one from the output carrier (owner, 2026-12-28). Either one alone can carry the current, because the two carriers' grounds meet at the U3V70A module, so path 5 needs both wires open [I; falsified if a meter finds no continuity between the carriers' grounds with both wires off the star]. No rewiring is needed, but losing one wire gives no sign, so tug-test both at each service. Keep them in separate ferrules and under separate clamps.
 - The U3V70A's printed pin order matches the footprint (owner, 2026-11-19).
 - The U3V70A footprint has 9 pads in two rows 30.4 mm apart, and the numbers 1-4 repeat across the rows on different nets [M]:
   - input row: 1 EN, 2-3 GND, 4-5 VIN;

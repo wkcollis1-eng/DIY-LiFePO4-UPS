@@ -5,7 +5,7 @@ the 16:25 save with the REF\*\* placeholders deleted, and its Gerbers and drill 
 again. Section 4.9 is the pre-order evaluation of both saves; the 19:27 save is within OSH
 Park's limits and its fabrication files match it. Those Gerbers and that drill file are the uploaded set, in [`pcb/`](pcb/). The board file beside them is the 19:53 save: fills aside, the 19:27 board with TB2's Value and Description set. The BOM there is the 19:48 export (open item 5). Rev 4 firmware V4.4 is written and compiles; no Rev 4
 firmware has been flashed or bench-tested (sections 4.8, 4.9 and 8.1).
-**Document revision:** 13 (2026-12-02): corrections only, to the status, the deployed board and the closed ALERT item; no design change. Revision 12 (2026-12-01) added section 4.9, the pre-order evaluation of the
+**Document revision:** 14 (2026-12-28): the modem's return moves from the GND bus to the board, TB2 pin 2, so that one open GND wire cannot over-voltage the modem (sections 1.3, 3 and 5; item 42). Wiring only; the board does not change. Revision 13 (2026-12-02): corrections only, to the status, the deployed board and the closed ALERT item; no design change. Revision 12 (2026-12-01) added section 4.9, the pre-order evaluation of the
 2026-12-01 16:25 save, with TB2's 2026-11-30 pin order and the bench procedure corrected to
 match. Where section 4.9 and an earlier section disagree about the board, section 4.9
 describes the board being ordered. Revision 11 (2026-11-28) brought F1, the BUS terminal, the track widths and the
@@ -100,14 +100,37 @@ the firmware and its commissioning test close those cases (section 8, open items
   - On mains it would read the load as about 1 A of charge that the pack is not taking [D].
   - The board's net is now named BUS, and its terminal pad carries a "+" on the silk [M]. The
     schematic still calls it BATT_RAW, a name that invites that wiring (open item 10).
-- **One GND pole serves both leads.** The terminal block has a single GND pad (section 3), so the
-  modem's return lands on the enclosure's GND bus, not on the board (owner's layout, 2026-11-09;
-  not yet wired). The board's GND lead then carries only the difference between what enters on
-  BUS and what leaves on MODEM: at most about 0.66 A at the 2.15 A input peak, and less on mains
-  [D: 2.15 − 1.49, Kirchhoff's current law on the board's three power terminals].
+- **The modem's return lands on the board, at TB2 pin 2 (GND)** (owner, 2026-12-28, revision 14).
+  The +BUS terminal's one GND pole holds the wire to the GND bus, alone.
+  - **Why:** U4 holds 12 V above the board's own GND. With the modem's return on the GND bus, an
+    open GND lead lets the board's GND rise toward BUS, and the 12 V rail rises with it. A model
+    gives about 15 to 21 V at the modem on battery, against the 13.2 V design window [I: 11.8 to
+    12.8 V bus, 13 W, 147 to 1047 µF at the load. U4's lockout, overvoltage protection and output
+    capacitance, and the XB7's input capacitance, are not published. Falsified by the optional
+    bus-return run of bench test T1b].
+  - With the return on the board, the same model never exceeds 12.0 V [I]. Either wire coming off
+    then only turns the modem off.
+  - **Separate poles.** Do not put the return and the GND lead in one ferrule or under one screw.
+    If the pair pulled out together, they would stay joined to each other but not to the board,
+    which is the fault again.
+  - The Modem Monitor's ground joins the modem's return wire, not the GND bus. Add no other link
+    from the return to the GND bus: it would hide a lost wire.
+  - **Current:** the GND lead now carries the board's whole input current, 2.15 A at peak. That is
+    about 4 mV in 6 in of 16 AWG [D: 2.15 A × 0.5 ft × 4.016 mΩ/ft], contacts not included, and
+    PSU Sense Voltage reads low by it. TB2 pin 2 carries the modem's 1.49 A peak, against a 6 A
+    listing [S: DigiKey, VN04A1500000G; no maker's sheet read]. Its pad meets the GND zone through
+    four thermal spokes on each layer, and the +BUS GND pad joins it solidly [M: Rev 4.1-MODEM
+    zone fills].
+  - **Fit:** TB2 is listed for 18 to 30 AWG on a small (M1.6) screw, and the DS18B20's ground
+    shares the pole. If the two wires do not both clamp, solder the sensor's ground to the GND
+    test pad and leave pin 2 to the modem. The modem lead's gauge is not recorded (item 42).
+  - **Superseded:** the owner's 2026-11-09 layout, never wired, returned the modem to the GND bus.
+    The GND lead then carried only the difference between input and output, at most about 0.66 A
+    [D: 2.15 − 1.49, Kirchhoff's current law on the board's three power terminals].
   - **Corrected 2026-11-10 (revision 6).** Revision 5 said here that the GND lead "carries the
     same current as its BUS lead". That was wrong: it counted U4's input current and missed that
-    the modem's share returns on the GND bus, not through the board.
+    the modem's share returned on the GND bus, not through the board. Revision 14's wiring makes
+    the two currents equal.
 - **Today's tap looks bus-side.** At the 2026-11-05/06 equilibrium, with the board then in
   service, the INA260 read a median of +0.7 mA (n = 17,606) [M: Top-Off design §10.2, rev 0.20].
   A tap on Battery+ would have shown that board's ~35 mA as a standing +35 mA [D].
@@ -353,7 +376,7 @@ Rev 4.1-MODEM (section 4.8): DS18B20 (TB2) ── GPIO2;  +12V_MODEM ── R9/R
 
 | Ref | Part | Pin 1 | Pin 2 | Pin 3 | Pin 4 |
 |---|---|---|---|---|---|
-| BUS | Phoenix 1984620 (PT 1,5/3-3,5-H), 3.5 mm, 3-pole, on KiCad's PT-1,5-3-3.5-H footprint | BUS, silk "+BUS", to F1. It lands on the bus side of the INA260 (section 1.3) | GND, silk "GND": to the GND bus | +12V_MODEM (U4 output), silk "+12V" and "MODEM": to the 3 A fuse and the XB7's 5.5 x 2.1 mm centre-positive barrel | |
+| BUS | Phoenix 1984620 (PT 1,5/3-3,5-H), 3.5 mm, 3-pole, on KiCad's PT-1,5-3-3.5-H footprint | BUS, silk "+BUS", to F1. It lands on the bus side of the INA260 (section 1.3) | GND, silk "GND": to the GND bus, alone (section 1.3) | +12V_MODEM (U4 output), silk "+12V" and "MODEM": to the 3 A fuse and the XB7's 5.5 x 2.1 mm centre-positive barrel | |
 | TB2 | 4-pole, 2.54 mm, on KiCad's TE 282834-4 footprint; its Value names VN04A1500000G | +3V3, silk "+" | DQ (GPIO10), silk "DQ", placed between pads 2 and 3 | GND, no silk label | PSU_SENSE, silk "PSU_SENSE" |
 
 **Revision 9: the two small terminals are now one, TB2** (2026-11-12 board) [M].
@@ -365,7 +388,8 @@ Rev 4.1-MODEM (section 4.8): DS18B20 (TB2) ── GPIO2;  +12V_MODEM ── R9/R
   PSU_SENSE (section 4.8).
 
 **One 3-pole block replaces revision 4's separate BUS and MODEM blocks** [M]. Its only GND pole
-is the board's return; the modem's return goes to the GND bus (section 1.3).
+is the board's return; the modem's return goes to TB2 pin 2, not to the GND bus (section 1.3,
+revision 14).
 
 **The BUS terminal is a Phoenix PT 1,5/3-3,5-H, order number 1984620** [M: the board's Value
 field, 2026-11-28 12:06]. It replaced the 2026-11-12 board's 3.81 mm Phoenix 5442769 (revision
@@ -1079,6 +1103,7 @@ file again [M]. Read the same way as the 16:25 save:
 | INA260 unreadable or implausible on a survival wake | V4.0 leaves survival sleep and boots normally, with the modem on (exit reason 2). With no valid reading it never sheds again, so a depleted pack runs to the BMS's 10.0 V cutoff | Section 8.1, deviation 2: on any doubt the modem stays on |
 | Shed pack rests at or above 13.0 V during survival sleep, with PSU_ADC reading mains absent | V4.0 leaves survival sleep (exit reason 5) and the modem comes back on, on battery. The firmware sheds again at 11.8 V, and the cycle can repeat [I] | Section 8.1, deviation 1. Falsified by a shed pack that rests below 13.0 V (open item 14) |
 | U4 fitted facing the wrong way on its right-angle header | Its row lands reversed on pads 1 to 5: the module's GND pins on pad 2 (VIN) and pad 3, its VIN on pad 4 (GND), its VOUT on pad 1 (MODEM_EN) and its EN on pad 5. At first power VIN is shorted to GND behind F1, which opens [D] | Section 4.3: no silk marks the module's face; check its pins against the pads before soldering (open item 32). The 2026-11-11 board's solder-tail hazard under U4 went with the bottom-side mount (section 6) |
+| The board's GND lead opens | With the modem's return on TB2 pin 2: the board and the modem lose power, and the lead stays at or below 12.0 V [I]. With the return on the GND bus: about 15 to 21 V on the modem lead on battery [I] | Section 1.3, revision 14; untested, bench test T1b (item 42) |
 | F1 blows, U4 fails, or the 3 A modem-lead fuse opens | Modem off. Nothing on the board bypasses F1 or U4. Recovery is to plug the XB7 into its OEM adapter (NBC56B120460VU) on mains: a one-plug bypass. The adapter is on hand (owner, 2026-11-09); keep it beside the UPS | Design trade: the modem now depends on F1, U4 and this board; open item 22 |
 | Firmware never sheds on battery (down, or running with no INA260 reading) | Modem stays ON and the pack runs to the BMS's 10.0 V cutoff, where the next row applies. With the BP-65 removed, nothing else sheds it. With no valid reading this is the intended direction: an invalid reading never sheds (section 8) | Sections 1.1 and 1.6; F1 at that point in section 1.7 |
 | Pack hits BMS cutoff, then recovers | Everything restarts, and U4's EN pull-up brings the modem back without firmware | 4.3 |
@@ -1596,7 +1621,7 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
     - The 15:22 board names the net BUS and marks the pole "+" [M]. The schematic still says
       BATT_RAW.
     - Draw the current enclosure wiring (replaced 2026-10-31 to 11-04, owner), with the
-      unfused 16 AWG BUS lead and the modem's return on the GND bus.
+      unfused 16 AWG BUS lead and the modem's return on TB2 pin 2 (section 1.3).
 11. **HDR-60-12 OVP range on the installed unit:** 14.2 to 16.2 V on the 2026-10-09 datasheet,
     13.8 to 16.2 V in `docs/bom.md` and `docs/specifications.md`.
     - At 13.6 V the worst-case output is 13.898 V (section 1.5), so the 13.8 V floor would leave
@@ -1835,6 +1860,11 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
       save's, and section 4.9 the 2026-12-01 16:25 save's.
     - **The "12V_PSU" teardrop zone** (section 4.8).
     - The saves between 2026-11-12 and 2026-11-28 are not described here.
+42. **Open GND lead (revision 14, section 1.3):**
+    - Run bench test T1b on a dummy load before the XB7 is first connected.
+    - Read the modem lead's wire gauge, and confirm it clamps in TB2 pin 2 with the DS18B20's
+      ground.
+    - Next board revision: give the modem's return its own pole beside +12V_MODEM.
 
 ## Sources
 
@@ -1891,3 +1921,4 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 | 11 | 2026-11-28 | F1, the BUS terminal, track widths and the BOM brought into line with the Rev 4.1-MODEM board saved 2026-11-28 12:06 (sections 1.3, 1.7, 2, 3, 4.1, 4.2, 6 and 7; items 5, 9, 21, 26, 34, 36, 37 and 41). F1 is a Littelfuse 0251005.MXL, 5 A very-fast, upright on the back with no holder: 3.75 A continuous after the sheet's 25 % derating, melting I²t 4.14 A²s [S]; section 1.7's 1.74 A is 46 % of that allowance [D]. The BUS terminal is Phoenix 1984620 at 3.5 mm, 17.5 A IEC and 10 A UL [S], with pad 1 BUS and pad 3 +12V_MODEM since 2026-11-20 (owner). Widths [M]: BUS 2.2 mm, VIN 1.5 mm and +12V_MODEM 1.1 mm, each on both layers; +3V3 trunk 1.0 mm. Resistance from a 2-D solve [D]. A parts list from the board's own fields (section 6); the 09:31 BOM.csv and Gerbers predate the 12:06 save. New open points: F1's floor clearance, inrush through a very-fast link, the pack's prospective short-circuit current against F1's 300 A interrupting rating, and R9's 0.25 mm feed behind only U4's 5.1 A limit. Corrections: TB2's holes are 1.30 mm, not 1.20; C4 is 63 V, not 50 V |
 | 12 | 2026-12-01 | Pre-order evaluation of the Rev 4.1-MODEM board saved 2026-12-01 16:25, in a new section 4.9. Verdict: do not order until the three REF\*\* placeholders are deleted and the Gerbers, drill file and BOM regenerated. Owner's calls: the BUS terminal's 1.2 mm holes against YO0301500000G's recommended 1.30 mm [S], R8 in the BOM, TB2's Value, silk at the edges and "PSU_S" at 0.70 mm, the BUS 3D model. DRC: 116 violations, 20 errors, 0 unconnected, the same set as the 10:53 save's; parity not checked. Gerbers match the save; zone fills current; all seven pins match firmware V4.4. TB2 reordered 2026-11-30 (pad 1 PSU_SENSE, pad 4 DQ), with the new slip hazards in section 3; R10 named (RNMF14FTC33K0, 2.816 to 3.143 V at GPIO10 [D]); R9's feed 0.60 mm on the front. Status header, sections 3, 4.8 and 7, items 1, 4, 5, 24, 25, 34 (closed), 37, 38, 40 and 41, and Sources updated. The bench procedure's TB2 pads and T1 band, and the firmware's comments, were corrected to match; the firmware's code is unchanged. Follow-up the same evening: the 19:27 save deletes the placeholders and changes nothing else; DRC 104 violations, 11 errors, 0 unconnected; within OSH Park's limits; the new Gerbers and drill file match it; the BOM was not regenerated (section 4.9; item 4 closed). Later that evening: the board, its Gerbers and the owner's 19:32 BOM were committed in `pcb/`, with R8 marked DNP in the BOM (item 5). The 19:53 save, which sets TB2's Value and changes no copper, then replaced the board, with the 19:48 BOM (item 5) |
 | 13 | 2026-12-02 | Corrections; no design change. Status header: the 19:53 board and 19:48 BOM in `pcb/` (item 5) replace "the BOM was not regenerated". "The deployed board" was THT Rev 1, not the board in service: Rev 3 had replaced it by 2026-11-04, before revision 1. A note at the top says so, and that the comparisons were not redone against Rev 3; Sources corrected. Section 4.7 and Sources: the CHANGELOG's ALERT Pending item is closed. Master file note and Sources: the board files now in this repository (`pcb-rev4.0/`). |
+| 14 | 2026-12-28 | Wiring change, owner's decision; the board does not change. The modem's return moves from the enclosure GND bus to TB2 pin 2, because an open GND lead would otherwise raise the modem's 12 V rail to about 15 to 21 V on battery [I]. Sections 1.3 and 3 and item 10 updated, a row added to section 5, new item 42, and bench test T1b added to the bench procedure. |

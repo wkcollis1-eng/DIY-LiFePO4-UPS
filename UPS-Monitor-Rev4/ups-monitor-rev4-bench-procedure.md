@@ -77,7 +77,7 @@ reorder: it names GPIOs, not TB2 poles.
 | Supply A, "battery" | 10–14 V into the INA260's battery terminal (VIN−), current limit 3 A | Fit a series Schottky (≥ 5 A) so the PSU can never back-feed it. Set it by HA "Battery Voltage", not by the supply's display: the diode drops about 0.3–0.5 V [I]. |
 | Supply B, "PSU_SENSE" | 0–14 V into TB2 pad 1 (silk "PSU_S") only, not onto the bus. **Never pad 4**: that is DQ, GPIO2 direct | 13.60 V = mains present; 0 V = mains absent. |
 | HDR-60-12 and Pololu #5382 | Real mains on the bus, with its PSU_SENSE lead | Used for T2, T6 and T7, in place of supply B. |
-| Modem load | The XB7, or 12 Ω ≥ 25 W on the MODEM terminal | 12 V ÷ 12 Ω = 1.0 A, 12 W [D]. |
+| Modem load | 12 Ω ≥ 25 W until T1b passes, then that or the XB7. From +12V_MODEM to **TB2 pad 2**, not to the GND bus | 12 V ÷ 12 Ω = 1.0 A, 12 W [D]. Return: design doc 1.3, revision 14. |
 | Survival blocker | 22 Ω ≥ 10 W across BUS and GND | 11.75 V ÷ 22 Ω = 0.53 A, 6.3 W [D]. It holds the battery current below −0.30 A, so survival sleep cannot start while you watch the latch. |
 | Bench Wi-Fi AP | Same SSID and password as production | The XB7's AP dies at every shed; the bench AP does not, so NET and HA keep working. |
 | USB–UART adapter | 3.3 V logic, RX and GND only, 115200 8N1 | Do **not** connect its VCC. It goes on XIAO D6 = GPIO21 = Rev 4 pad 7, reached at the socket tail on the back [D: design doc 4.7]. No net is routed there; meter it first. |
@@ -173,6 +173,40 @@ reorder: it names GPIOs, not TB2 poles.
 - U4's output in band;
 - after step 6, |V_HA − V_DMM| ≤ 0.05 V [I: design doc 4.5 expects tens of mV once
   calibrated].
+
+**PASS ☐  FAIL ☐**   Notes: ______________________________________________
+
+---
+
+## T1b. Open GND lead (item 42; added 2026-12-28)
+
+**Covers:** design doc 1.3, revision 14: losing the board's GND lead must not raise the modem's
+12 V.
+
+**Run it before the XB7 is first connected to this board. Never run it with the XB7 or the Modem
+Monitor connected.**
+
+**Build:** B.
+
+**Rig:**
+- Supply A set for Battery Voltage ≈ 12.80 V. No PSU on the bus, and nothing on TB2 pad 1.
+- Dummy load: 12 Ω, rated 50 W or more (21 V across it is 37 W [D]), with 330 µF rated 50 V
+  across it.
+- A switch in the GND lead, between the +BUS terminal's GND pole and the GND bus.
+- **USB and the UART adapter unplugged.** Their ground would stand in for the open lead, or carry
+  its current.
+- Scope across the dummy load, its ground clip on the load's return and no other clip on the rig.
+  Supply A's output must float from mains earth.
+
+☐ 1. Load's return on **TB2 pad 2**. Power up, wait for the modem rail, then open the GND switch.
+Peak across the load: ________ V. Repeat three times: ______ / ______ / ______.
+
+☐ 2. *Optional, the fault itself:* move the load's return to the **GND bus** and repeat once. The
+model expects about 18 to 21 V, in repeated pulses [I]. Open the switch for a second at most. Peak:
+________ V. Then put the return back on TB2 pad 2.
+
+**Pass:** step 1 never exceeds 13.2 V, and the load falls to 0 V. A step 2 peak at or below 13.2 V
+would disprove the model; record it in design doc 1.3.
 
 **PASS ☐  FAIL ☐**   Notes: ______________________________________________
 
@@ -722,8 +756,8 @@ one).
   Build P over USB.
 - Or keep the counts. That is the owner's call.
 
-☐ 4. **Record the results** in the design doc: item 7 (T5), item 17 (T6), item 28 (T1/T3), and
-section 8.1.
+☐ 4. **Record the results** in the design doc: item 7 (T5), item 17 (T6), item 28 (T1/T3),
+item 42 (T1b), and section 8.1.
 
 Signed: ____________________   Date: ____________
 

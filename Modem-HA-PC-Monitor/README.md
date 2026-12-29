@@ -29,15 +29,17 @@ Files, in [`pcb/`](pcb/): the board, its project file, the BOM and the Gerber zi
 > [!WARNING]
 > **TB1 pin 1 is GND and pin 2 is +.** UPS-Monitor Rev 3 is the other way round. This board has no reverse-polarity protection, so check the lead with a meter before plugging it in.
 >
-> **HA PC unit: do not run a straight pin-to-pin lead from the [boost board](../UPS-Monitor-Boost-Rev1/).** Its TB2 is the same 2-pole block, but pin 1 is the 18 V output and pin 2 is BP+, the 12 V battery feed [M, board file]. Run TB2 pin 1 to this board's TB1 **pin 2**. TB2 has no ground, so take TB1 pin 1 from the common GND bus.
+> **HA PC unit: do not run a straight pin-to-pin lead from the [boost board](../UPS-Monitor-Boost-Rev1/).** Its TB2 is the same 2-pole block, but pin 1 is the 18 V output and pin 2 is BP+, the 12 V battery feed [M, board file]. Run TB2 pin 1 to this board's TB1 **pin 2**. TB2 has no ground, so take TB1 pin 1 from the PC's 18 V return wire, which lands on the boost board's TB1 pin 2, not on the common GND bus ([why](../UPS-Monitor-Boost-Rev1/boost-subsystem-design.md), §8 path 5 and §12.1).
 
 | Connection | Modem Monitor | HA PC Monitor |
 | :--- | :--- | :--- |
-| TB1 pin 1 (GND) | the UPS's common GND bus | the UPS's common GND bus |
+| TB1 pin 1 (GND) | the modem's return wire, which lands on Rev 4's TB2 pin 2 (GND). Not the GND bus (changed 2026-12-28) | the PC's 18 V return wire, which lands on the boost board's TB1 pin 2 (GND). Not the GND bus (changed 2026-12-28) |
 | TB1 pin 2 (+) | the modem's 12 V rail (Rev 4 terminal pin 3), through its own inline fuse, tapped ahead of the 3 A modem fuse (owner, 2026-12-28) | the 18 V output: pin 1 of the boost board's TB2 |
 | INA260 VIN+ | the supply side of the 12 V modem lead | the supply side of the 18 V lead |
 | INA260 VIN− | the XB7 | the N100DC-ITX |
 
+- **Ground (2026-12-28):** the device's return must land on the board that makes its supply, on a different pole from that board's wire to the GND bus. If the return is on the GND bus and the supply board's own ground wire opens, the supply rises above its set voltage: about 20 to 27 V on the 18 V lead [I, boost design §8 path 5; falsified by its test V6].
+  - **Modem unit:** Rev 4 has the same fault, about 15 to 21 V on the 12 V lead on battery [I, [Rev 4 design](../UPS-Monitor-Rev4/ups-monitor-rev4-design.md) §1.3; falsified by its bench test T1b]. The modem's return therefore lands on Rev 4's TB2 pin 2 (owner, 2026-12-28).
 - The device's current runs through the screw terminals on the INA260 breakout, not through this board.
 - Voltage is measured at VIN+, through the breakout's VB jumper. Leave that jumper intact.
 - Keep the device lead's own fuse, upstream of the INA260. F1 protects only this board's supply.
