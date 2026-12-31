@@ -5,7 +5,7 @@ the 16:25 save with the REF\*\* placeholders deleted, and its Gerbers and drill 
 again. Section 4.9 is the pre-order evaluation of both saves; the 19:27 save is within OSH
 Park's limits and its fabrication files match it. Those Gerbers and that drill file are the uploaded set, in [`pcb/`](pcb/). The board file beside them is the 19:53 save: fills aside, the 19:27 board with TB2's Value and Description set. The BOM there is the 19:48 export (open item 5). Rev 4 firmware V4.4 is written and compiles; no Rev 4
 firmware has been flashed or bench-tested (sections 4.8, 4.9 and 8.1).
-**Document revision:** 16 (2026-12-31): both TB2 leads are to be 22 AWG, and PSU_SENSE taps at the #5382's input, after the 7.5 A fuse (sections 1.3 and 3; items 25 and 42). Wiring only; the board does not change. Revision 15 (2026-12-28): the DS18B20's ground goes to the GND bus, so TB2 pin 2 holds only the modem's return (section 1.3). Revision 14 (2026-12-28): the modem's return moves from the GND bus to the board, TB2 pin 2, so that one open GND wire cannot over-voltage the modem (sections 1.3, 3 and 5; item 42). Wiring only; the board does not change. Revision 13 (2026-12-02): corrections only, to the status, the deployed board and the closed ALERT item; no design change. Revision 12 (2026-12-01) added section 4.9, the pre-order evaluation of the
+**Document revision:** 17 (2026-12-31): the DS18B20's ground is to be soldered to the board's GND test pad, not run to the GND bus (sections 1.3 and 4.6). Wiring only; the board does not change. Revision 16 (2026-12-31): both TB2 leads are to be 22 AWG, and PSU_SENSE taps at the #5382's input, after the 7.5 A fuse (sections 1.3 and 3; items 25 and 42). Wiring only; the board does not change. Revision 15 (2026-12-28): the DS18B20's ground goes to the GND bus, so TB2 pin 2 holds only the modem's return (section 1.3). Revision 14 (2026-12-28): the modem's return moves from the GND bus to the board, TB2 pin 2, so that one open GND wire cannot over-voltage the modem (sections 1.3, 3 and 5; item 42). Wiring only; the board does not change. Revision 13 (2026-12-02): corrections only, to the status, the deployed board and the closed ALERT item; no design change. Revision 12 (2026-12-01) added section 4.9, the pre-order evaluation of the
 2026-12-01 16:25 save, with TB2's 2026-11-30 pin order and the bench procedure corrected to
 match. Where section 4.9 and an earlier section disagree about the board, section 4.9
 describes the board being ordered. Revision 11 (2026-11-28) brought F1, the BUS terminal, the track widths and the
@@ -125,12 +125,15 @@ the firmware and its commissioning test close those cases (section 8, open items
     Both of its leads, PSU_SENSE on pin 1 and the modem's return on pin 2, are to be 22 AWG
     (owner, 2026-12-31). At the modem's 1.49 A peak, 22 AWG drops about 24 mV per foot [D: 1.49 A
     × 16.14 mΩ/ft]. That the wire clamps is still to be checked (item 42).
-  - **The DS18B20's ground goes to the GND bus, not to TB2 pin 2** (owner, 2026-12-28, revision
-    15). In normal use the offset from the board's GND is a few mV. If the GND lead opens, the
-    sensor becomes the board's only path to the bus: up to about the BUS voltage can appear across
-    it and push current through its DQ and 3.3 V wires, so expect to replace the sensor and perhaps
-    the XIAO [I; falsified if a spare sensor and XIAO survive test T1b]. The modem stays protected,
-    because its return is on the board. The soldered GND test pad would avoid this.
+  - **The DS18B20's ground is soldered to the board's GND test pad, not to TB2 pin 2 or the GND
+    bus** (owner, 2026-12-31, revision 17). The pad has a 1.0 mm hole and joins the GND pour on both
+    layers [M: `UPS-Monitor-Rev 4.1-MODEM.kicad_pcb`]. If the GND lead opens, the sensor's ground
+    moves with the board's, so the sensor is not a path to the bus [I; falsified if a meter finds
+    continuity from the sensor's ground to the GND bus with both +BUS leads off the board]. TB2
+    pin 2 keeps only the modem's return.
+  - **Superseded:** revision 15 (owner, 2026-12-28) ran the sensor's ground to the GND bus. An open
+    GND lead would then have made the sensor the board's only path to the bus, with up to about the
+    BUS voltage across it, and could have damaged the sensor and the XIAO [I].
   - **Superseded:** the owner's 2026-11-09 layout, never wired, returned the modem to the GND bus.
     The GND lead then carried only the difference between input and output, at most about 0.66 A
     [D: 2.15 − 1.49, Kirchhoff's current law on the board's three power terminals].
@@ -814,7 +817,8 @@ to GND. PSU_ADC goes to XIAO pad 3 (D2 = GPIO4, ADC1).
 - R1 10k pulls Alert up to +3V3. On the deployed board this resistor is called R2, and firmware
   V4.0's comments still use that name (section 8.1).
 
-**DS18B20** connects on TB2 to GPIO10 (GPIO2 on Rev 4.1-MODEM, section 4.8).
+**DS18B20** connects on TB2 to GPIO10 (GPIO2 on Rev 4.1-MODEM, section 4.8). On Rev 4.1-MODEM
+its ground goes to the GND test pad, not to TB2 (section 1.3, revision 17).
 - **R8, 4.7 kΩ from DQ to +3V3, is now on the board** [M]. Revisions 1 to 4 said this board had
   no 1-Wire pull-up, which was true of the saves they described. The deployed board has none
   [M].
@@ -1934,3 +1938,4 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 | 14 | 2026-12-28 | Wiring change, owner's decision; the board does not change. The modem's return moves from the enclosure GND bus to TB2 pin 2, because an open GND lead would otherwise raise the modem's 12 V rail to about 15 to 21 V on battery [I]. Sections 1.3 and 3 and item 10 updated, a row added to section 5, new item 42, and bench test T1b added to the bench procedure. |
 | 15 | 2026-12-28 | Wiring change, owner's decision; the board does not change. The DS18B20's ground goes to the GND bus, leaving TB2 pin 2 to the modem's return. An open GND lead may then damage the sensor and the XIAO [I]; the modem stays protected. Section 1.3 and item 42 updated; T1b now runs with the sensor unplugged. |
 | 16 | 2026-12-31 | Wiring decisions, owner's; the board does not change. Both TB2 leads, PSU_SENSE and the modem's return, are to be 22 AWG, because TB2 is listed for 18 to 30 AWG. PSU_SENSE taps at the #5382's input, after the 7.5 A fuse, as section 3 already advised. Sections 1.3 and 3 and items 25 and 42 updated. |
+| 17 | 2026-12-31 | Wiring change, owner's decision; the board does not change. The DS18B20's ground is to be soldered to the board's GND test pad instead of running to the GND bus (revision 15), so an open GND lead no longer puts the BUS voltage across the sensor [I]. TB2 pin 2 keeps only the modem's return. Sections 1.3 and 4.6 and bench test T1b updated. |
