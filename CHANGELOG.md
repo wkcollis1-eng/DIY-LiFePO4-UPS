@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`UPS-Monitor-Boost-Rev1/ha-draft-psu-sense-lost.yaml`: draft Home Assistant bell notification** for the new PSU Sense Lost sensor (2026-12-28). For review; not deployed, and its entity id is to be confirmed after flashing
 
 ### Changed
+- **Rev 4 wiring: both TB2 leads are to be 22 AWG** (owner, 2026-12-31), because TB2 is listed for 18 to 30 AWG. PSU_SENSE taps at the ideal diode's input, after the 7.5 A fuse, so a blown PSU fuse reads as an outage. Design doc revision 16 (§1.3, §3, items 25 and 42). The board does not change
 - **Ground wiring: a load's return now lands on the board that makes its supply, not on the GND bus** (owner, 2026-12-28). With the return on the bus, one open board ground wire would raise the load's supply: modelled at about 20 to 27 V on the HA host's 18 V lead and 15 to 21 V on the XB7's 12 V lead [I; bench tests not yet run]. Neither board changes.
   - `UPS-Monitor-Boost-Rev1/boost-subsystem-design.md`: overvoltage path 5 (§8), test V6 (§10), R7 reopened (§11), ground rule (§12.1). The host's return goes to TB1 pin 2
   - `UPS-Monitor-Rev4/`: design doc revision 14 (§1.3, §3, §5, items 10 and 42) and bench test T1b. The modem's return goes to TB2 pin 2
