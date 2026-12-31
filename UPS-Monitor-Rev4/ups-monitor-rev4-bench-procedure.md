@@ -1,6 +1,6 @@
 # UPS Monitor Rev 4: bench commissioning procedure
 
-**Firmware:** V4.5 (2026-12-28), ESPHome 2026.12.2. Written for V4.1 (commit 8cafe2e). V4.2
+**Firmware:** V4.6 (2026-12-30), ESPHome 2026.12.3. Written for V4.1 (commit 8cafe2e). V4.2
 changes no test, step or expected line here except the version in the boot line and in the HA
 device info, whose model field now reads `esp32-c3` [S: a diff of every non-comment line, V4.1
 to V4.2]. One handling change: OTA now needs the API encryption key, which the dashboard and CLI
@@ -13,10 +13,16 @@ added checks (address, I2C scan, ADC points, recharge records, OTA, restart, Wi-
 recovery) are in section 5 of `ups-monitor-rev4-v4.3-review.md`. Do its address check before
 the first `esphome logs` or OTA.
 
+V4.6 changes no test or step. The boot line reads V4.6. It fixes the outage clock, which could
+start at 0 after a boot; the firmware reads 0 as "no outage open". On V4.5, T3 could miss its
+`on_press suppressed` line and T9 could fail, at random, so run the tests on V4.6. The values in
+section 5 and the log lines in Appendix B match V4.6 [M: text comparison, 20 values and 32
+lines].
+
 V4.5 changes no test or step. The boot line reads V4.5. Before building, add two new values to
 `secrets.yaml`: `api_key_ups_monitor_rev4` (a 32-byte base64 key) and `fallback_ap_password`.
 The board no longer reboots when Home Assistant is away; it still reboots after 15 min with no
-Wi-Fi. Build B has not been recompiled from V4.5.
+Wi-Fi.
 
 V4.4 is for the Rev 4.1-MODEM board (design doc section 4.8). It moves DQ to GPIO2 and adds
 one entity, "Modem 12V Present", which reads U4's output on GPIO10. The boot line reads V4.4
@@ -99,12 +105,13 @@ reorder: it names GPIOs, not TB2 poles.
 
 ## 2. Builds and flashing
 
-- **Build P** is `ups-monitor-rev4.yaml` V4.5 as committed. Its serial log is off
+- **Build P** is `ups-monitor-rev4.yaml` V4.6 as committed. Its serial log is off
   (`baud_rate: 0`).
 - **Build B** is Build P with the two bench-only edits in Appendix A: the logger on UART0 at
   115200, and a "BENCH INA260 Power-Down" button. It compiled clean on ESPHome 2026.10.2
   (0 errors), from V4.1 on 2026-11-15 and from V4.2 and V4.3 on 2026-11-16, and on ESPHome
-  2026.11.1 from V4.4 on 2026-11-28. **Never ship it.**
+  2026.11.1 from V4.4 on 2026-11-28. On ESPHome 2026.12.3 it compiled from V4.5 and V4.6 on
+  2026-12-30, with 0 errors and 5 deprecation warnings (Appendix A). **Never ship it.**
 - **First flash.** Nothing ESPHome is on the XIAO yet, so the first flash must be over USB.
   Take the XIAO out of its socket, or leave BUS unpowered: the board feeds the XIAO's 3V3
   from U3, and USB would set the XIAO's own regulator against it [I]. Use OTA after that.
@@ -141,7 +148,7 @@ reorder: it names GPIOs, not TB2 poles.
 | ☐ | < 1 s | UART | `[I][ups.survival:…]: Boot wake cause = 0 (cold/reset)` |
 | ☐ | < 1 s | UART | `[I][deep_sleep:…]: Scheduling in 60000 ms` |
 | ☐ | < 1 s | UART | `[I][ups.watchdog:…]: INA usable (13.0… V) — normal/survival logic in control; run_duration watchdog disarmed` |
-| ☐ | < 1 s | UART | `[I][main:…]: UPS Monitor Rev 4 V4.5 boot complete -- INA260 @ 0x40 …` |
+| ☐ | < 1 s | UART | `[I][main:…]: UPS Monitor Rev 4 V4.6 boot complete -- INA260 @ 0x40 …` |
 | ☐ | Wi-Fi up | UART | `[I][ups.watchdog:…]: Normal operation confirmed by WiFi association — run_duration watchdog disarmed` |
 
 **Must not appear:** `INA UNUSABLE`, `SURVIVAL`, `MODEM SHED`, `Booted during outage`.
@@ -419,7 +426,7 @@ order:
 | 3 | `[I][ups.survival:…]: Wake #N \| V1=1…V \| PSU=0.00V (mains absent)`. N runs 0, 1, 2, … |
 | 4 | `[I][ups.survival:…]: V=1…V < 13.0V, mains absent — scheduling re-sleep (cycle N+1)` |
 | 5 | `[I][ups.survival:…]: Re-entering survival sleep \| INA260 powered down (~2 µA) \| timer-wake 120s` |
-| 6 | `[I][main:…]: UPS Monitor Rev 4 V4.5 boot complete -- …` |
+| 6 | `[I][main:…]: UPS Monitor Rev 4 V4.6 boot complete -- …` |
 | 7 | `[I][deep_sleep:…]: Beginning sleep`, then `[I][deep_sleep:…]: Sleeping for 120000000us` |
 
 Tick as each wake completes: Wake 1 ☐  2 ☐  3 ☐  4 ☐  5 ☐
@@ -443,7 +450,7 @@ inflates this.
 | ☐ | `[I][ups.survival:…]: SURVIVAL EXIT (mains on PSU sense) \| V1=…V V2=…V \| PSU 13.6…V / 13.6…V \| I=…A \| recovery — normal boot, modem released` |
 | ☐ | `[I][ups.recharge:…]: Recharge-step Ri not captured for this outage: …` |
 | ☐ | `[I][ups.watchdog:…]: INA usable (… V) — normal/survival logic in control; run_duration watchdog disarmed` |
-| ☐ | `[I][main:…]: UPS Monitor Rev 4 V4.5 boot complete -- …` |
+| ☐ | `[I][main:…]: UPS Monitor Rev 4 V4.6 boot complete -- …` |
 
 CH1 falls LOW at that wake.
 
@@ -730,7 +737,7 @@ lead before AC returns (as T7 part B).
 ☐ 1. **Update the placeholders** in the YAML. Tag each new value [M], with the test it came
 from.
 
-| Substitution | V4.4 value | Measured | From test | New value |
+| Substitution | V4.6 value | Measured | From test | New value |
 |---|---|---|---|---|
 | `psu_divider_ratio` | 6.556 | | T1 | |
 | `mains_present_v` | 7.0 | V_Q2 = | T8, T2 | |
@@ -748,7 +755,7 @@ from.
 | `knee/cliff_slope_threshold` | −3.0 / −10.0 | slope | T11 | |
 | `survival_entry_current_lo` / `_hi` | −0.30 / 0.20 | post-shed I | T5, T11 | |
 
-☐ 2. **Flash Build P** by OTA. In the HA device info, confirm project version 4.2 (or the new
+☐ 2. **Flash Build P** by OTA. In the HA device info, confirm project version 4.6 (or the new
 one).
 
 ☐ 3. **Clear the bench counts.**
@@ -769,8 +776,10 @@ Signed: ____________________   Date: ____________
 
 Apply these to a **copy** of `ups-monitor-rev4.yaml`. They compiled on ESPHome 2026.10.2 with
 0 errors and 0 warnings, applied to V4.1 (2026-11-15) and to V4.2 and V4.3 (2026-11-16), and on
-ESPHome 2026.11.1 applied to V4.4 (2026-11-28). Never flash
-Build B into service.
+ESPHome 2026.11.1 applied to V4.4 (2026-11-28). Applied to V4.5 and V4.6 on ESPHome 2026.12.3
+(2026-12-30), they compiled with 0 errors and 5 warnings, all "deprecated" notices for
+`esp_sleep_get_wakeup_cause()`. That call still returns 4 after a timer wake [S: ESP-IDF 6.1.1
+`sleep_modes.c`]. Never flash Build B into service.
 
 ```yaml
 logger:
@@ -796,7 +805,7 @@ Add under `button:`, after the Restart button:
 
 ---
 
-## Appendix B: log line reference (V4.4)
+## Appendix B: log line reference (V4.6)
 
 These are the firmware's own lines, with the substitutions resolved. `…` is a value.
 "Seen" says where a line can be observed: UART, NET, or both.
@@ -807,7 +816,7 @@ These are the firmware's own lines, with the substitutions resolved. `…` is a 
 | I | ups.watchdog | `INA usable (… V) — normal/survival logic in control; run_duration watchdog disarmed` | UART | T1, T5, T10 |
 | W | ups.watchdog | `INA UNUSABLE (raw=0x… V=…) — awaiting WiFi; run_duration will sleep the device if no AP confirms …` | UART | fault only |
 | I | ups.watchdog | `Normal operation confirmed by WiFi association — run_duration watchdog disarmed` | UART | T1 |
-| I | main | `UPS Monitor Rev 4 V4.5 boot complete -- INA260 @ 0x40 …` | UART | every boot |
+| I | main | `UPS Monitor Rev 4 V4.6 boot complete -- INA260 @ 0x40 …` | UART | every boot |
 | W | ups | `Booted during outage -- counters PRESERVED from NVS (… Ah), tracking re-anchored` | UART, NET | T3, T9, T10 |
 | W | ups | `on_press suppressed — already in an outage (start=…); counters preserved` | UART, NET | T3, T9 |
 | I | ups.mains | `PSU sense … V < 7.0 V, … s after the INA260 load step (HDR decay, open item 6)` | NET | T2, T6 |

@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`Modem-HA-PC-Monitor/README.md`: the modem unit is now fed from the modem's 12 V rail through its own inline fuse, not from the 12 V bus** (owner, 2026-12-28). It then turns off when Rev 4 sheds the modem, instead of drawing on a low pack with no network. The fuse size (1 A time-lag proposed) and the rail's restart with the board's 47 µF are still to be confirmed. Documentation only; nothing is wired
 - **`Modem-HA-PC-Monitor` firmware V0.2** (owner, 2026-12-28). Lowest Voltage ignores readings below 5 V, so switching the lead off no longer hides real sags; it still counts as a supply dip. The fallback hotspot password is now `fallback_ap_password`, a new secret, on both units. Both compile on ESPHome 2026.12.2 and the logic passed the simulated test; not flashed or bench-tested
 
+### Fixed
+- **`UPS-Monitor-Rev4/ups-monitor-rev4.yaml` V4.6** (2026-12-30). The outage clock can no longer start at 0, which the firmware reads as "no outage open". After a boot, the first uptime value can be below 1 s, and it was stored as 0. A reboot during an outage could then count a second outage, reset its Ah and Wh to 0, and record no end for it. The clock now starts at 1 s or more. Modem shedding and survival sleep do not use this clock, and no pin, threshold or shed logic changed. It compiles on ESPHome 2026.12.3 with 0 errors and 5 deprecation warnings. A simulated test of the outage code fails on V4.5 and passes on V4.6; not flashed or bench-tested. The bench procedure now names V4.6 and records that Build B compiles from it
+
 ---
 
 ## [2026-12-06] — 2026-12-06

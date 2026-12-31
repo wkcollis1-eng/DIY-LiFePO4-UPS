@@ -1,5 +1,5 @@
 # ============================================================================
-# UPS Monitor REV 4 BOARD — firmware V4.5 (2026-12-28) — NOT YET BENCH-TESTED
+# UPS Monitor REV 4 BOARD — firmware V4.6 (2026-12-30) — NOT YET BENCH-TESTED
 # ============================================================================
 # Derived from UPS-Monitor/ups-monitor.yaml V1.20 (the deployed Rev 1 firmware,
 # which is unchanged). Requirements: UPS-Monitor-Rev4/ups-monitor-rev4-design.md
@@ -72,6 +72,16 @@
 #   [F11] Every value inherited from the previous pack is listed with a TODO and
 #         the measurement that replaces it. No substitution value from V4.0 was
 #         changed. F01, F02 and F03 change behaviour; the rest add or annotate.
+#
+# What V4.6 changes against V4.5 (2026-12-30; search "REV 4.6" for every site).
+# No pin, substitution value, interval, threshold or shed logic changed.
+#   [R1] The outage clock can no longer start at 0, which this file reads as "no
+#        outage open". device_uptime first publishes 0 to 5 s after setup and then
+#        every 60 s [S: ESPHome 2026.12.3 scheduler.cpp], so its first value can
+#        be below 1.0 s, and the cast to uint32_t made that 0. A reboot during an
+#        outage then counted a second outage and zeroed the restored Ah/Wh, and
+#        the end of that outage recorded nothing. All three casts are floored at
+#        1 s. Telemetry only: the shed and survival sleep do not use this clock.
 #
 # What V4.5 changes against V4.4 (2026-12-28; search "REV 4.5" for every site).
 # No pin, substitution value, interval, threshold or shed logic changed.
@@ -784,7 +794,7 @@ esphome:
   comment: ${device_description}
   project:
     name: "wkcollis1.ups-monitor-rev4"
-    version: "4.5"   # REV 4.5 (REV 4.4 [P3]: V4.3 left this at "4.2")
+    version: "4.6"   # REV 4.6 (REV 4.4 [P3]: V4.3 left this at "4.2")
   on_boot:
     # ── Priority 900: REV 4 — GPIO5 / MODEM_OFF, decided on the wake cause ──
     # Runs before everything else in this file, including the NVS globals
@@ -911,7 +921,7 @@ esphome:
               - lambda: |-
                   // Re-anchor timing only if not already set this outage.
                   if (id(outage_start_uptime) == 0)
-                    id(outage_start_uptime) = (uint32_t)id(device_uptime).state;
+                    id(outage_start_uptime) = std::max<uint32_t>(1, (uint32_t) id(device_uptime).state);   // REV 4.6 [R1]: 0 = not set
                   if (isnan(id(outage_min_voltage)))
                     id(outage_min_voltage) = id(ina260_voltage).state;
                   if (id(last_outage_min_v) <= 0.0f)
@@ -1309,7 +1319,7 @@ esphome:
       then:
         - logger.log:
             level: INFO
-            format: "UPS Monitor Rev 4 V4.5 boot complete -- INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO2, modem 12V sense on GPIO10, PSU sense on GPIO4, modem shed on GPIO5 (hold through survival sleep), timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
+            format: "UPS Monitor Rev 4 V4.6 boot complete -- INA260 @ 0x40 (platform-configured, AVG=4, paired 5 s V/I blocks), DS18B20 on GPIO2, modem 12V sense on GPIO10, PSU sense on GPIO4, modem shed on GPIO5 (hold through survival sleep), timer-wake + run_duration watchdog + stale-data watchdog + onset/recharge Ri capture (one-shot) + settled-step Apparent Ri (windowed gate)"
 
 esp32:
   # REV 4.2 [O2]: variant, not board (ESPHome esp32 docs: board "is no longer
@@ -2489,7 +2499,7 @@ sensor:
             if (id(outage_start_uptime) != 0 && id(g_ac_return_uptime) == 0) {
               if (ib > ${ac_return_current_a}f) {
                 if (id(g_chg_blocks) == 0)
-                  id(g_ac_return_cand) = (uint32_t) id(device_uptime).state;
+                  id(g_ac_return_cand) = std::max<uint32_t>(1, (uint32_t) id(device_uptime).state);   // REV 4.6 [R1]
                 if (++id(g_chg_blocks) >= 2) {
                   id(g_ac_return_uptime) = id(g_ac_return_cand);
                   ESP_LOGI("ups", "AC return detected | I=%.4f A | uptime %u s",
@@ -3331,7 +3341,7 @@ binary_sensor:
                 (unsigned) id(outage_start_uptime));   // REV 4.1 [F09]: uint32_t is long on riscv32 (-Wformat)
               return;
             }
-            id(outage_start_uptime)  = (uint32_t)id(device_uptime).state;
+            id(outage_start_uptime)  = std::max<uint32_t>(1, (uint32_t) id(device_uptime).state);   // REV 4.6 [R1]: 0 = not set
             id(g_ac_return_uptime)   = 0;      // V1.20: fresh AC-return clock
             id(g_ac_return_cand)     = 0;
             id(g_chg_blocks)         = 0;
