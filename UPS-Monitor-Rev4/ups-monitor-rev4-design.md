@@ -149,7 +149,7 @@ the firmware and its commissioning test close those cases (section 8, open items
     not a path to the bus [I; falsified if a meter finds continuity from the sensor's ground to the
     GND bus with both +BUS leads off the board]. Its probe is taped to the top of the battery.
   - **TB2's wires:** TB2 is listed for 18 to 30 AWG. PSU_SENSE on pin 1 is 22 AWG (owner,
-    2026-12-31). The sensor lead's gauge is not recorded (item 42).
+    2026-12-31). The sensor's three wires are 28 AWG (owner, 2027-01-01), so they are in range.
   - **Superseded:** revision 17 (owner, 2026-12-31) put these two the other way round, the sensor's
     ground on the test pad and the modem's return on TB2 pin 2. It was never wired.
   - **Superseded:** revision 15 (owner, 2026-12-28) ran the sensor's ground to the GND bus. An open
@@ -1899,7 +1899,8 @@ edit blocking the order; **the 19:27 save closes it** (section 4.9).
 42. **Open GND lead (revision 14, section 1.3):**
     - Run bench test T1b on a dummy load before the XB7 is first connected.
     - Confirm that the 22 AWG return fits the GND test pad's 1.0 mm hole, and tie it down there.
-    - Confirm that the DS18B20's three wires are 18 to 30 AWG and clamp in TB2 pins 2 to 4.
+    - The DS18B20's three wires are 28 AWG (owner, 2027-01-01), inside TB2's 18 to 30 AWG. Pull-test
+      each one in TB2 pins 2 to 4.
     - Next board revision: give the modem's return its own pole beside +12V_MODEM.
 
 ## Sources
