@@ -1,4 +1,5 @@
 # Modem monitor: the XB7's 12 V lead, on the 12 V UPS (UPS-Monitor Rev 4.1-MODEM).
+# NOT BEING BUILT (owner, 2027-01-01): kept for reference only. See README.md.
 # Everything is in lead-monitor-common.yaml; this file is what differs.
 # Add to secrets.yaml first: api_key_modem_monitor (its own key, never a copy).
 #

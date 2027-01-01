@@ -1,11 +1,14 @@
 # Modem / HA PC Monitor
 
-A small board that meters the lead feeding **one device**. Two are planned, one per UPS (owner, 2026-12-08):
+A small board that meters the lead feeding **one device**. One is planned, for the HA host.
 
-| Unit | Meters | Firmware |
-| :--- | :--- | :--- |
-| Modem Monitor | the Xfinity XB7's 12 V lead | [`modem-monitor.yaml`](modem-monitor.yaml) |
-| HA PC Monitor | the ASRock N100DC-ITX's 18 V lead | [`ha-pc-monitor.yaml`](ha-pc-monitor.yaml) |
+> [!NOTE]
+> **The modem unit is not being built** (owner, 2027-01-01). It would add complexity and another point of failure to the modem's UPS, and a Kasa smart plug already meters that UPS's wall draw. Its firmware file and the modem notes below are kept for reference only. Do not wire one into the modem's UPS: the [Rev 4 design](../UPS-Monitor-Rev4/ups-monitor-rev4-design.md) no longer allows for it.
+
+| Unit | Meters | Firmware | Plan |
+| :--- | :--- | :--- | :--- |
+| HA PC Monitor | the ASRock N100DC-ITX's 18 V lead | [`ha-pc-monitor.yaml`](ha-pc-monitor.yaml) | planned (owner, 2026-12-08) |
+| Modem Monitor | the Xfinity XB7's 12 V lead | [`modem-monitor.yaml`](modem-monitor.yaml) | dropped (owner, 2027-01-01) |
 
 **Status (2026-12-28):** the firmware is V0.2. It compiles on ESPHome 2026.12.2, and its logic passed a simulated test on a PC. It has not been flashed or run on a board.
 
